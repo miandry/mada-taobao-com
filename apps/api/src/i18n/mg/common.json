@@ -1,0 +1,13 @@
+{
+  "badRequest": "Tsy manan-kery ny fangatahana.",
+  "unauthorized": "Ilaina ny fanamarinana ny maha-izy anao.",
+  "forbidden": "Tsy mahazo manao izany ianao.",
+  "notFound": "Tsy hita ny zavatra nangatahana.",
+  "conflict": "Efa misy io zavatra io.",
+  "validationFailed": "Misy saha tsy manan-kery.",
+  "internalError": "Nisy olana anatiny.",
+  "healthOk": "Miasa ny tolotra.",
+  "rateLimited": "Be loatra ny fangatahana. Andramo indray afaka kelikely.",
+  "exchangeRateRetrieved": "Voaray ny tahan’ny fifanakalozana.",
+  "exchangeRateUpdated": "Nohavaozina ny tahan’ny fifanakalozana."
+}

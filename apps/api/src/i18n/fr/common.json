@@ -1,0 +1,13 @@
+{
+  "badRequest": "La requête est invalide.",
+  "unauthorized": "Authentification requise.",
+  "forbidden": "Vous n’êtes pas autorisé à effectuer cette action.",
+  "notFound": "Ressource introuvable.",
+  "conflict": "Cette ressource existe déjà.",
+  "validationFailed": "Certains champs sont invalides.",
+  "internalError": "Une erreur interne est survenue.",
+  "healthOk": "Le service est disponible.",
+  "rateLimited": "Trop de requêtes. Veuillez réessayer plus tard.",
+  "exchangeRateRetrieved": "Taux de change récupéré.",
+  "exchangeRateUpdated": "Taux de change mis à jour."
+}

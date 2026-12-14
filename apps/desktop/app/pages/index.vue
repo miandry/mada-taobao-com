@@ -1,0 +1,349 @@
+<script setup lang="ts">
+type Locale = 'fr' | 'mg';
+type Product = {
+  id: string;
+  sku: string;
+  title: string;
+  description?: string | null;
+  sourcePlatform: string;
+  priceCny: string;
+  availability: string;
+  image?: { storageUrl: string; altText?: string | null } | null;
+};
+type CatalogResponse = {
+  success: boolean;
+  unavailable?: boolean;
+  data?: { items: Product[]; pagination: { total: number } };
+};
+
+const locale = useState<Locale>('mada-locale', () => 'fr');
+const search = ref('');
+const marketplace = ref<'1688' | 'taobao'>('1688');
+const searchMode = ref<'keyword' | 'image' | 'link'>('keyword');
+const imageInput = ref<HTMLInputElement | null>(null);
+const remoteProducts = ref<Array<Product & { remoteImage?: string }> | null>(null);
+const remoteBusy = ref(false);
+const remoteError = ref('');
+const selectedRemoteProduct = ref<any>(null);
+const remoteDetailBusy = ref(false);
+const remoteImageIndex = ref(0);
+const catalogQuery = computed(() => ({ locale: locale.value, search: search.value.trim() || undefined }));
+const { data: catalog, pending, error } = await useFetch<CatalogResponse>('/api/catalog', {
+  query: catalogQuery,
+  watch: [catalogQuery],
+});
+const { data: exchangeRateResponse } = await useFetch<{ data?: { effectiveRate?: string } | null }>('/api/exchange-rate', { default: () => ({ data: null }) });
+const rmbToMga = computed(() => Number(exchangeRateResponse.value?.data?.effectiveRate) || null);
+
+const copy = computed(() => locale.value === 'fr' ? {
+  skip: 'Aller au contenu', navCatalog: 'Catalogue', navHow: 'Comment ça marche', navWhy: 'Pourquoi MadaTaobao', signIn: 'Demander un devis',
+  eyebrow: 'La Chine devient plus proche', heroA: 'Achetez en Chine.', heroB: 'Payez en Ariary.',
+  heroText: 'Trouvez vos articles sur Taobao et 1688. Nous vous accompagnons de la sélection à la livraison, avec un devis clair et un suivi à chaque étape.',
+  primaryCta: 'Découvrir le catalogue', secondaryCta: 'Comment ça marche', promise: 'Un achat accompagné, sans zones d’ombre.',
+  statOne: 'Sources', statTwo: 'Langues', statThree: 'Suivi', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'À chaque étape',
+  sourcesLabel: 'Vos boutiques préférées', sourcesTitle: 'La sélection chinoise, en toute confiance.',
+  sourceIntro: 'Parcourez notre sélection et trouvez des articles issus des boutiques chinoises.',
+  searchPlaceholder: 'Rechercher un produit…', searchLabel: 'Rechercher dans le catalogue', catalogAll: 'Voir tout',
+  loading: 'Chargement du catalogue…', emptyTitle: 'Le catalogue se prépare.', emptyText: 'Les premiers articles sélectionnés apparaîtront ici. Revenez bientôt pour découvrir notre catalogue.',
+  unavailable: 'Le catalogue est momentanément indisponible. Réessayez dans un instant.', catalogNote: 'Le prix affiché est le prix fournisseur en CNY. Votre devis détaillé en Ariary inclura les frais et le transport.',
+  priceFrom: 'Prix fournisseur', howEyebrow: 'Simple, du début à la fin', howTitle: 'De votre recherche à votre porte.',
+  howIntro: 'Un accompagnement humain pour acheter en Chine avec des informations claires à chaque étape.',
+  stepOneTitle: 'Choisissez', stepOneText: 'Explorez le catalogue et repérez les articles qui vous intéressent.',
+  stepTwoTitle: 'Validez votre devis', stepTwoText: 'Recevez un prix détaillé en Ariary avant de confirmer votre achat.',
+  stepThreeTitle: 'Suivez votre colis', stepThreeText: 'Nous vous informons de l’achat, de l’arrivée à l’entrepôt et de l’expédition vers Madagascar.',
+  trustEyebrow: 'Une relation claire', trustTitle: 'Vous savez où en est votre commande.',
+  trustOne: 'Devis en Ariary', trustOneText: 'Comprenez le montant avant de confirmer.', trustTwo: 'Contrôle en Chine', trustTwoText: 'Votre colis est réceptionné et vérifié à l’entrepôt.', trustThree: 'Suivi transparent', trustThreeText: 'Les étapes importantes vous sont communiquées.',
+  ctaTitle: 'Prêt à trouver votre prochain article ?', ctaText: 'Parcourez le catalogue et repérez ce que vous souhaitez faire venir à Madagascar.', ctaButton: 'Parcourir le catalogue',
+  footerLine: 'Achetez en Chine. Payez en Ariary. Suivez votre commande en toute confiance.', footerServices: 'Achat accompagné · Entrepôt en Chine · Livraison à Madagascar',
+  productCny: 'CNY',
+} : {
+  skip: 'Hankany amin’ny votoaty', navCatalog: 'Katalaogy', navHow: 'Fomba fiasa', navWhy: 'Nahoana MadaTaobao', signIn: 'Hangataka tombam-bidy',
+  eyebrow: 'Manakaiky kokoa i Shina', heroA: 'Mividiana any Shina.', heroB: 'Mandoava Ariary.',
+  heroText: 'Mitadiava entana ao amin’ny Taobao sy 1688. Manampy anao izahay manomboka amin’ny fisafidianana ka hatramin’ny fanaterana, miaraka amin’ny tombam-bidy mazava sy fanaraha-maso isaky ny dingana.',
+  primaryCta: 'Hijery ny katalaogy', secondaryCta: 'Fomba fiasa', promise: 'Fividianana miaraka amin’ny fanazavana mazava.',
+  statOne: 'Loharano', statTwo: 'Fiteny', statThree: 'Fanaraha-maso', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'Isaky ny dingana',
+  sourcesLabel: 'Ireo fivarotana tianao', sourcesTitle: 'Entana avy any Shina, amin’ny fitokisana.',
+  sourceIntro: 'Jereo ny vokatra voafantina avy amin’ireo fivarotana sinoa.',
+  searchPlaceholder: 'Hitady vokatra…', searchLabel: 'Hitady ao amin’ny katalaogy', catalogAll: 'Hijery rehetra',
+  loading: 'Eo am-pamakiana ny katalaogy…', emptyTitle: 'Eo am-panomanana ny katalaogy.', emptyText: 'Hiseho eto tsy ho ela ny vokatra voafantina voalohany. Miverena tsy ho ela hijery ny katalaogy.',
+  unavailable: 'Tsy azo jerena vetivety ny katalaogy. Andramo indray afaka kelikely.', catalogNote: 'Vidin’ny mpamatsy amin’ny CNY no aseho. Ny tombam-bidy amin’ny Ariary dia ahitana ny sarany sy ny fitaterana.',
+  priceFrom: 'Vidin’ny mpamatsy', howEyebrow: 'Tsotra hatrany am-piandohana', howTitle: 'Avy amin’ny fikarohana ka hatrany am-baravaranao.',
+  howIntro: 'Fanampiana mivantana sy vaovao mazava isaky ny dingana amin’ny fividianana any Shina.',
+  stepOneTitle: 'Misafidiana', stepOneText: 'Jereo ny katalaogy ary tadiavo ireo entana mahaliana anao.',
+  stepTwoTitle: 'Hamafiso ny tombam-bidy', stepTwoText: 'Raiso ny vidiny voazava amin’ny Ariary alohan’ny hanamafisana ny fividianana.',
+  stepThreeTitle: 'Araho ny entanao', stepThreeText: 'Ampahafantarinay anao ny fividianana, ny fahatongavana any amin’ny trano fanatobiana ary ny fandefasana ho aty Madagasikara.',
+  trustEyebrow: 'Fifandraisana mazava', trustTitle: 'Fantatrao foana ny toetry ny kaomandinao.',
+  trustOne: 'Tombam-bidy Ariary', trustOneText: 'Fantaro ny vola aloa alohan’ny hanamafisana.', trustTwo: 'Fanaraha-maso any Shina', trustTwoText: 'Raisina sy zahana any amin’ny trano fanatobiana ny entanao.', trustThree: 'Fanaraha-maso mazava', trustThreeText: 'Ampahafantarina anao ireo dingana lehibe.',
+  ctaTitle: 'Vonona hitady ny entana manaraka ?', ctaText: 'Jereo ny katalaogy ary fidio izay tianao hafarana aty Madagasikara.', ctaButton: 'Hijery ny katalaogy',
+  footerLine: 'Mividiana any Shina. Mandoava Ariary. Araho am-pahatokisana ny kaomandinao.', footerServices: 'Fividianana miaraka · Trano fanatobiana any Shina · Fanaterana eto Madagasikara',
+  productCny: 'CNY',
+});
+
+const products = computed(() => remoteProducts.value ?? catalog.value?.data?.items ?? []);
+const productCount = computed(() => catalog.value?.data?.pagination?.total ?? 0);
+const formatter = computed(() => new Intl.NumberFormat(locale.value === 'mg' ? 'mg-MG' : 'fr-FR', { maximumFractionDigits: 2 }));
+function formatMgaPrice(value: string | number | undefined) {
+  const amount = Number(value);
+  if (!rmbToMga.value || !Number.isFinite(amount) || amount <= 0) return '';
+  return new Intl.NumberFormat(locale.value === 'mg' ? 'mg-MG' : 'fr-FR', { maximumFractionDigits: 0 }).format(amount * rmbToMga.value);
+}
+
+function setLocale(value: Locale) {
+  locale.value = value;
+  if (import.meta.client) localStorage.setItem('mada-locale', value);
+  if (import.meta.client) document.documentElement.lang = value;
+}
+
+function sourceLabel(platform: string) {
+  if (platform === 'ALIBABA_1688') return '1688';
+  return platform === 'TMALL' ? 'Tmall' : platform === 'TAOBAO' ? 'Taobao' : platform;
+}
+
+function proxyProductImage(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return undefined;
+  let source = value.trim();
+  if (source.startsWith('//')) source = `https:${source}`;
+  else if (source.startsWith('http://')) source = `https://${source.slice(7)}`;
+  return `/api/products/image?url=${encodeURIComponent(source)}`;
+}
+
+function selectSearchMode(mode: 'keyword' | 'image' | 'link') {
+  searchMode.value = mode;
+  if (mode === 'image') imageInput.value?.click();
+}
+
+async function searchMarketplace() {
+  if (searchMode.value === 'image') { imageInput.value?.click(); return; }
+  if ((searchMode.value === 'keyword' && search.value.trim().length < 2) || (searchMode.value === 'link' && !/^https?:\/\//i.test(search.value.trim()))) {
+    remoteError.value = locale.value === 'mg' ? 'Manorata teny 2 farafahakeliny.' : 'Saisissez au moins 2 caractères.';
+    return;
+  }
+  remoteBusy.value = true;
+  remoteError.value = '';
+  try {
+    if (searchMode.value === 'link') {
+      const result = await $fetch<{ product?: any; data?: { product?: any } }>('/api/products/detail', { method: 'POST', body: { url: search.value.trim(), language: locale.value } });
+      const item = result.product ?? result.data?.product ?? result;
+      const imageValue = item.image || item.image_url || item.images?.[0];
+      const image = proxyProductImage(typeof imageValue === 'string' ? imageValue : imageValue?.url || imageValue?.main || imageValue?.image_url);
+      remoteProducts.value = [{ id: item.id || item.source_product_id || 'product', sku: item.source_product_id || item.id || '', title: item.title?.translated || item.title?.original || item.title || 'Product', sourcePlatform: item.channel === 'taobao' ? 'TAOBAO' : 'ALIBABA_1688', priceCny: String(item.price?.display_amount ?? item.price?.original_amount ?? item.price?.amount ?? 0), availability: 'UNKNOWN', remoteImage: image }];
+      await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const result = await $fetch<{ items?: any[]; data?: { items?: any[] } }>('/api/products/search', {
+      method: 'POST', body: { channel: marketplace.value, keyword: search.value.trim(), page: 1, page_size: 20, language: locale.value },
+    });
+    remoteProducts.value = (result.items ?? result.data?.items ?? []).map((item) => ({
+      id: item.id || item.source_product_id, sku: item.source_product_id, title: item.title?.translated || item.title?.original || item.source_product_id,
+      sourcePlatform: item.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO', priceCny: String(item.price?.display_amount ?? item.price?.original_amount ?? 0), availability: 'UNKNOWN',
+      remoteImage: proxyProductImage(typeof (item.image || item.image_url) === 'string' ? (item.image || item.image_url) : (item.image || item.image_url)?.url || (item.image || item.image_url)?.main),
+    }));
+    if (!remoteProducts.value?.length) remoteError.value = locale.value === 'mg' ? 'Tsy nahitana vokatra.' : 'Aucun produit trouvé.';
+    await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  } catch (error: any) {
+    remoteProducts.value = [];
+    remoteError.value = error?.data?.statusMessage || (locale.value === 'mg' ? 'Tsy mandeha ny fikarohana. Hamarino ny fanalahidy HioBuy.' : 'Recherche indisponible. Vérifiez la clé API HioBuy du serveur.');
+  } finally { remoteBusy.value = false; }
+}
+
+async function searchByImage(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/') || file.size > 4 * 1024 * 1024) { remoteError.value = locale.value === 'fr' ? 'Choisissez une image de moins de 4 Mo.' : 'Misafidiana sary latsaky ny 4 MB.'; return; }
+  remoteBusy.value = true;
+  remoteError.value = '';
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
+    const result = await $fetch<{ items?: any[]; data?: { items?: any[] } }>('/api/products/search-by-image', { method: 'POST', body: { channel: marketplace.value, image_base64: dataUrl.split(',')[1], language: locale.value } });
+    remoteProducts.value = (result.items ?? result.data?.items ?? []).map((item) => ({ id: item.id || item.source_product_id, sku: item.source_product_id, title: item.title?.translated || item.title?.original || item.source_product_id, sourcePlatform: marketplace.value === '1688' ? 'ALIBABA_1688' : 'TAOBAO', priceCny: String(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? 0), availability: 'UNKNOWN', remoteImage: proxyProductImage(item.image || item.image_url) }));
+    selectedRemoteProduct.value = null;
+    if (!remoteProducts.value.length) remoteError.value = locale.value === 'fr' ? 'Aucun produit trouvé.' : 'Tsy nahitana vokatra.';
+    await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  } catch (error: any) { remoteProducts.value = []; remoteError.value = error?.data?.statusMessage || 'Image search unavailable.'; }
+  finally { remoteBusy.value = false; (event.target as HTMLInputElement).value = ''; }
+}
+
+async function openRemoteProduct(product: Product & { remoteImage?: string }) {
+  selectedRemoteProduct.value = { ...product, images: product.remoteImage ? [product.remoteImage] : [] };
+  remoteImageIndex.value = 0;
+  remoteDetailBusy.value = true;
+  try {
+    const result = await $fetch<{ product?: any }>('/api/products/detail', { method: 'POST', body: { channel: product.sourcePlatform === 'ALIBABA_1688' ? '1688' : 'taobao', id: product.id, language: locale.value } });
+    const item = result.product ?? result;
+    const images = (Array.isArray(item.images) ? item.images.map((image: any) => image.url).filter(Boolean) : []);
+    if (item.image) images.unshift(item.image);
+    selectedRemoteProduct.value = {
+      ...item,
+      title: item.title?.translated || item.title?.original || item.title || product.title,
+      description: (typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
+      priceCny: Number(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? product.priceCny),
+      images: [...new Set(images.map(proxyProductImage).filter(Boolean))],
+      titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url,
+      variants: Array.isArray(item.variants) ? item.variants : [], attributes: Array.isArray(item.attributes) ? item.attributes : [],
+    };
+  } catch (error: any) {
+    remoteError.value = error?.data?.statusMessage || 'Impossible de charger les détails complets.';
+  } finally { remoteDetailBusy.value = false; }
+}
+
+function hideBrokenImage(event: Event) {
+  const image = event.target as HTMLImageElement;
+  image.style.display = 'none';
+  image.parentElement?.classList.remove('image-loaded');
+}
+
+function markImageLoaded(event: Event) {
+  (event.target as HTMLImageElement).parentElement?.classList.add('image-loaded');
+}
+
+function variantLabel(variant: any) {
+  return (variant.attributes || []).map((attribute: any) => attribute.value || attribute.original_value).filter(Boolean).join(' · ') || variant.sku_id;
+}
+
+onMounted(() => {
+  const saved = localStorage.getItem('mada-locale');
+  if (saved === 'fr' || saved === 'mg') setLocale(saved);
+});
+
+useSeoMeta({
+  title: () => locale.value === 'fr' ? 'MadaTaobao — Achetez en Chine, payez en Ariary' : 'MadaTaobao — Mividiana any Shina, mandoava Ariary',
+  description: () => copy.value.heroText,
+});
+</script>
+
+<template>
+  <a class="skip-link" href="#main">{{ copy.skip }}</a>
+  <div class="site-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <NuxtLink class="brand" to="/" aria-label="MadaTaobao accueil">
+          <span class="brand-mark"><span></span><span></span><span></span></span>
+          <span class="brand-word">mada<span>taobao</span></span>
+        </NuxtLink>
+        <nav class="main-nav" :aria-label="locale === 'fr' ? 'Navigation principale' : 'Fikarohana lehibe'">
+          <a href="#catalog">{{ copy.navCatalog }}</a>
+          <a href="#how-it-works">{{ copy.navHow }}</a>
+          <a href="#why-us">{{ copy.navWhy }}</a>
+        </nav>
+        <div class="header-actions">
+          <div class="language-switch" :aria-label="locale === 'fr' ? 'Choisir la langue' : 'Hisafidy fiteny'">
+            <button :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
+            <span aria-hidden="true">/</span>
+            <button :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
+          </div>
+          <a class="button button-small button-outline" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero-section">
+        <div class="hero-grid page-width">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span>{{ copy.eyebrow }}</div>
+            <h1>{{ copy.heroA }}<br><span>{{ copy.heroB }}</span></h1>
+            <p class="hero-description">{{ copy.heroText }}</p>
+            <form class="hero-product-search" @submit.prevent="searchMarketplace">
+              <div class="hero-marketplaces" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'"><button type="button" :class="{ active: marketplace === '1688' }" @click="marketplace = '1688'; remoteProducts = null">1688</button><button type="button" :class="{ active: marketplace === 'taobao' }" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button></div>
+              <div class="hero-product-search-entry"><span>{{ searchMode === 'link' ? '↗' : searchMode === 'image' ? '▧' : '⌕' }}</span><input v-if="searchMode !== 'image'" v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit…' : 'Apetaho ny rohy vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')"><div v-else class="hero-upload-hint"><span>{{ locale === 'fr' ? 'Recherche par image' : 'Fikarohana amin’ny sary' }}</span><button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button></div></div>
+              <div class="hero-search-actions"><div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'"><button type="button" :class="{ active: searchMode === 'keyword' }" @click="selectSearchMode('keyword')">{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button><button type="button" :class="{ active: searchMode === 'image' }" @click="selectSearchMode('image')">{{ locale === 'fr' ? 'Recherche image' : 'Fikarohana sary' }}</button><button type="button" :class="{ active: searchMode === 'link' }" @click="selectSearchMode('link')">{{ locale === 'fr' ? 'Recherche par lien' : 'Fikarohana amin’ny rohy' }}</button></div><button class="hero-search-submit" type="submit" :disabled="remoteBusy">{{ remoteBusy ? '…' : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}</button></div>
+            </form>
+            <div class="hero-buttons">
+              <a class="button button-primary" href="#catalog">{{ copy.primaryCta }} <span aria-hidden="true">↗</span></a>
+              <a class="button button-text" href="#how-it-works"><span class="play-icon" aria-hidden="true">▶</span>{{ copy.secondaryCta }}</a>
+            </div>
+            <div class="hero-promise"><span class="promise-check">✓</span>{{ copy.promise }}</div>
+          </div>
+
+          <div class="hero-art" aria-hidden="true">
+            <div class="art-halo"></div>
+            <div class="map-dots"></div>
+            <div class="route-line route-one"></div>
+            <div class="route-line route-two"></div>
+            <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">CHINE</span></div>
+            <div class="route-pin pin-mada"><span class="pin-dot"></span><span class="pin-caption">MADAGASCAR</span></div>
+            <div class="parcel-card">
+              <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> EN ROUTE</span></div>
+              <div class="parcel-box"><div class="box-tape"></div><div class="box-glow"></div><span class="box-leaf">✳</span></div>
+              <div class="parcel-bottom"><span class="parcel-label">CHINE <b>→</b> MADAGASCAR</span><span class="parcel-number">01 / 03</span></div>
+            </div>
+            <div class="floating-tag tag-sourcing"><span class="tag-icon">⌕</span><span><b>1688</b><small>ACHAT ACCOMPAGNÉ</small></span></div>
+            <div class="floating-tag tag-ariary"><span class="ariary-icon">Ar</span><span><b>Devis en Ar</b><small>CLAIR & DÉTAILLÉ</small></span></div>
+            <div class="art-spark spark-one">✳</div><div class="art-spark spark-two">✦</div>
+          </div>
+        </div>
+        <div class="hero-bottom page-width">
+          <div class="hero-stat"><span class="stat-icon icon-platform">↗</span><span><small>{{ copy.statOne }}</small><b>{{ copy.statOneValue }}</b></span></div>
+          <div class="hero-stat"><span class="stat-icon icon-language">文</span><span><small>{{ copy.statTwo }}</small><b>{{ copy.statTwoValue }}</b></span></div>
+          <div class="hero-stat"><span class="stat-icon icon-tracking">◎</span><span><small>{{ copy.statThree }}</small><b>{{ copy.statThreeValue }}</b></span></div>
+          <div class="hero-note"><span class="note-star">✳</span>{{ copy.promise }}</div>
+        </div>
+      </section>
+
+      <section id="catalog" class="catalog-section section-space">
+        <div class="page-width">
+          <div class="section-heading catalog-heading">
+            <div><p class="section-kicker">{{ copy.sourcesLabel }}</p><h2>{{ copy.sourcesTitle }}</h2><p class="section-intro">{{ copy.sourceIntro }}</p></div>
+            <div class="catalog-tools"><div class="marketplace-search-panel">
+              <div class="marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'"><button type="button" :class="{ active: marketplace === '1688' }" @click="marketplace = '1688'; remoteProducts = null">1688</button><button type="button" :class="{ active: marketplace === 'taobao' }" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button></div>
+              <form class="search-box" @submit.prevent="searchMarketplace"><div v-if="searchMode === 'image'" class="desktop-image-upload"><span>▧</span><div><strong>{{ locale === 'fr' ? 'Ajoutez une image produit' : 'Ampidiro ny sarin’entana' }}</strong><small>{{ locale === 'fr' ? 'PNG ou JPEG · 4 Mo maximum' : 'PNG na JPEG · hatramin’ny 4 MB' }}</small></div><button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button></div><textarea v-else v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit ici…' : 'Apetaho eto ny rohin’ny vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')"></textarea>
+                <div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'"><button type="button" :class="{ active: searchMode === 'keyword' }" @click="selectSearchMode('keyword')"><span>⌕</span>{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button><button type="button" :class="{ active: searchMode === 'image' }" @click="selectSearchMode('image')"><span>▧</span>{{ locale === 'fr' ? 'Recherche image' : 'Fikarohana amin’ny sary' }}</button><button type="button" :class="{ active: searchMode === 'link' }" @click="selectSearchMode('link')"><span>↗</span>{{ locale === 'fr' ? 'Recherche par lien' : 'Fikarohana amin’ny rohy' }}</button></div>
+                <button class="search-submit" type="submit" :disabled="remoteBusy">{{ remoteBusy ? (locale === 'fr' ? 'Recherche…' : 'Mitady…') : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}</button>
+              </form>
+            </div></div>
+          </div>
+          <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" @change="searchByImage">
+
+          <p v-if="remoteError" class="catalog-footnote" role="status">{{ remoteError }}</p>
+          <div v-if="remoteBusy || (pending && remoteProducts === null)" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ remoteBusy ? (locale === 'fr' ? 'Recherche sur la marketplace…' : 'Mitady ao amin’ny tsena…') : copy.loading }}</p></div>
+          <div v-else-if="(error || catalog?.unavailable) && remoteProducts === null" class="catalog-state catalog-error" role="status"><span class="state-symbol">!</span><p>{{ copy.unavailable }}</p></div>
+          <div v-else-if="products.length && !selectedRemoteProduct" class="product-grid">
+            <article v-for="(product, index) in products" :key="product.id" class="product-card" :class="{ 'product-card-clickable': remoteProducts !== null }" :tabindex="remoteProducts !== null ? 0 : undefined" :role="remoteProducts !== null ? 'button' : undefined" @click="remoteProducts !== null && openRemoteProduct(product)" @keydown.enter="remoteProducts !== null && openRemoteProduct(product)">
+              <div class="product-image" :class="`tone-${index % 4}`">
+                <span class="product-placeholder" aria-hidden="true">{{ ['✳', '◈', '⌂', '✦'][index % 4] }}</span><img v-if="product.remoteImage || product.image?.storageUrl" :src="product.remoteImage || product.image?.storageUrl" :alt="product.image?.altText || product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage">
+                <span class="product-platform">{{ sourceLabel(product.sourcePlatform) }}</span>
+              </div>
+              <div class="product-info"><h3>{{ product.title }}</h3><p v-if="product.description">{{ product.description }}</p>
+                <div class="product-price"><span>{{ copy.priceFrom }}</span><div><b>¥{{ formatter.format(Number(product.priceCny)) }} <small>{{ copy.productCny }}</small></b><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</strong></div></div>
+              </div>
+            </article>
+          </div>
+          <section v-if="selectedRemoteProduct" class="remote-product-detail" aria-live="polite"><button class="detail-close" @click="selectedRemoteProduct = null">×</button><div class="remote-detail-gallery"><div class="remote-detail-main"><span class="product-placeholder">◈</span><img v-if="selectedRemoteProduct.images?.[remoteImageIndex]" :src="selectedRemoteProduct.images[remoteImageIndex]" :alt="selectedRemoteProduct.title" @load="markImageLoaded" @error="hideBrokenImage"></div><div v-if="selectedRemoteProduct.images?.length > 1" class="remote-detail-thumbs"><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" :class="{ active: remoteImageIndex === index }" @click="remoteImageIndex = index"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div></div><div class="remote-detail-copy"><p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || 'Marketplace' }}</p><h3>{{ selectedRemoteProduct.title }}</h3><p v-if="selectedRemoteProduct.titleOriginal" class="original-title">{{ selectedRemoteProduct.titleOriginal }}</p><div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div><p v-if="remoteDetailBusy" role="status">{{ locale === 'fr' ? 'Chargement des détails complets…' : 'Eo am-pamakiana ny antsipiriany…' }}</p><p v-if="selectedRemoteProduct.description">{{ selectedRemoteProduct.description }}</p><div v-if="selectedRemoteProduct.attributes?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Caractéristiques' : 'Toetoetra' }}</h4><p v-for="attribute in selectedRemoteProduct.attributes" :key="attribute.name || attribute.original_name"><strong>{{ attribute.name || attribute.original_name }}</strong> {{ attribute.value || attribute.original_value }}</p></div><div v-if="selectedRemoteProduct.variants?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Variantes et stock' : 'Karazany sy tahiry' }}</h4><p v-for="variant in selectedRemoteProduct.variants" :key="variant.sku_id"><strong>{{ variantLabel(variant) }}</strong><span> · {{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock }}<span v-if="variant.price?.display_amount != null"> · ¥{{ formatter.format(variant.price.display_amount) }}</span></span></p></div><a v-if="selectedRemoteProduct.source_url" :href="selectedRemoteProduct.source_url" target="_blank" rel="noopener noreferrer">{{ locale === 'fr' ? 'Voir la page fournisseur' : 'Hijery ny pejin’ny mpamatsy' }} ↗</a></div></section>
+          <div v-if="!remoteBusy && !pending && !products.length && remoteProducts === null && !error && !catalog?.unavailable" class="catalog-empty">
+            <div class="empty-illustration" aria-hidden="true"><span class="empty-sun"></span><span class="empty-box"><i></i><b></b></span><span class="empty-star">✳</span></div>
+            <div class="empty-copy"><p class="section-kicker">{{ productCount }} {{ locale === 'fr' ? 'produit disponible' : 'vokatra azo jerena' }}</p><h3>{{ copy.emptyTitle }}</h3><p>{{ copy.emptyText }}</p><a class="text-link" href="#contact">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a></div>
+          </div>
+          <p class="catalog-footnote"><span aria-hidden="true">ⓘ</span>{{ copy.catalogNote }}</p>
+        </div>
+      </section>
+
+      <section id="how-it-works" class="steps-section section-space">
+        <div class="page-width">
+          <div class="center-heading"><p class="section-kicker">{{ copy.howEyebrow }}</p><h2>{{ copy.howTitle }}</h2><p class="section-intro">{{ copy.howIntro }}</p></div>
+          <div class="steps-grid">
+            <article class="step-card"><span class="step-number">01</span><div class="step-illustration step-search" aria-hidden="true"><span class="search-lens"></span><i class="sparkle">✳</i><i class="tiny-dot"></i></div><h3>{{ copy.stepOneTitle }}</h3><p>{{ copy.stepOneText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
+            <article class="step-card"><span class="step-number">02</span><div class="step-illustration step-quote" aria-hidden="true"><span class="quote-sheet"><i></i><i></i><b>Ar</b></span><i class="quote-check">✓</i></div><h3>{{ copy.stepTwoTitle }}</h3><p>{{ copy.stepTwoText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
+            <article class="step-card"><span class="step-number">03</span><div class="step-illustration step-delivery" aria-hidden="true"><span class="delivery-box"><i></i></span><span class="delivery-route"></span><i class="delivery-star">✦</i></div><h3>{{ copy.stepThreeTitle }}</h3><p>{{ copy.stepThreeText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
+          </div>
+        </div>
+      </section>
+
+      <section id="why-us" class="trust-section section-space">
+        <div class="page-width trust-layout">
+          <div class="trust-heading"><p class="section-kicker">{{ copy.trustEyebrow }}</p><h2>{{ copy.trustTitle }}</h2><div class="trust-stamp"><span>✳</span><small>MADA<br>TAOBAO</small></div></div>
+          <div class="trust-list">
+            <article class="trust-row"><span class="trust-icon trust-ariary">Ar</span><div><h3>{{ copy.trustOne }}</h3><p>{{ copy.trustOneText }}</p></div><span class="trust-check">✓</span></article>
+            <article class="trust-row"><span class="trust-icon trust-warehouse">⌂</span><div><h3>{{ copy.trustTwo }}</h3><p>{{ copy.trustTwoText }}</p></div><span class="trust-check">✓</span></article>
+            <article class="trust-row"><span class="trust-icon trust-route">↗</span><div><h3>{{ copy.trustThree }}</h3><p>{{ copy.trustThreeText }}</p></div><span class="trust-check">✓</span></article>
+          </div>
+        </div>
+      </section>
+
+      <section id="contact" class="contact-section page-width">
+        <div class="contact-card"><div class="contact-decoration" aria-hidden="true">✳</div><div><p class="section-kicker">MadaTaobao</p><h2>{{ copy.ctaTitle }}</h2><p>{{ copy.ctaText }}</p></div><a class="button button-light" href="#catalog">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a></div>
+      </section>
+    </main>
+
+    <footer class="site-footer"><div class="page-width footer-inner"><NuxtLink class="brand footer-brand" to="/"><span class="brand-mark"><span></span><span></span><span></span></span><span class="brand-word">mada<span>taobao</span></span></NuxtLink><p>{{ copy.footerLine }}</p><small>© {{ new Date().getFullYear() }} MadaTaobao · {{ copy.footerServices }}</small></div></footer>
+  </div>
+</template>

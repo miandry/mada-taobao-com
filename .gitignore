@@ -1,0 +1,15 @@
+node_modules/
+.pnpm-store/
+.turbo/
+.env
+.env.*
+!.env.example
+dist/
+.nuxt/
+.output/
+coverage/
+.DS_Store
+.agents/
+.claude/
+.windsurf/
+*.tsbuildinfo

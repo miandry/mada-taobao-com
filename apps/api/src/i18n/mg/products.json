@@ -1,0 +1,16 @@
+{
+  "productCatalogRetrieved": "Azo ny katalaogy.",
+  "productImportCreated": "Voarakitra ny fanafarana vokatra.",
+  "productProviderUnavailable": "Tsy voalamina ny mpamatsy ny fanafarana.",
+  "productCurationUpdated": "Nohavaozina ny satan’ny famoahana.",
+  "supplierCatalogRetrieved": "Azo ny lisitry ny mpamatsy.",
+  "supplierReviewUpdated": "Nohavaozina ny mombamomba ny mpamatsy.",
+  "productNotFound": "Tsy hita ny vokatra.",
+  "supplierNotFound": "Tsy hita ny mpamatsy.",
+  "productImportNotFound": "Tsy hita ny fanafarana.",
+  "invalidProductSource": "Rohy HTTPS avy amin’ny Taobao, Tmall na 1688 ihany no ekena.",
+  "productImportFailed": "Tsy nahomby ny fanafarana. Jereo aloha ny satan’izany vao manandrana indray.",
+  "productImportsRetrieved": "Azo ny lisitry ny fanafarana.",
+  "productTranslationUpdated": "Nohavaozina sy nohamarinina ny dikanteny.",
+  "productTranslationsRequireReview": "Tsy maintsy dinihina ny dikanteny frantsay sy malagasy alohan’ny famoahana."
+}

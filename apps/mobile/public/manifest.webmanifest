@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "MadaTaobao — Achat en Chine",
+  "short_name": "MadaTaobao",
+  "description": "Achetez en Chine, payez en Ariary et suivez votre commande à Madagascar.",
+  "lang": "fr-MG",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f8f4",
+  "theme_color": "#087f78",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

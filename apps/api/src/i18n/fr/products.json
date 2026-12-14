@@ -1,0 +1,16 @@
+{
+  "productCatalogRetrieved": "Catalogue récupéré.",
+  "productImportCreated": "Import produit enregistré.",
+  "productProviderUnavailable": "Le fournisseur d’import n’est pas configuré.",
+  "productCurationUpdated": "Statut de publication mis à jour.",
+  "supplierCatalogRetrieved": "Fournisseurs récupérés.",
+  "supplierReviewUpdated": "Fiche fournisseur mise à jour.",
+  "productNotFound": "Produit introuvable.",
+  "supplierNotFound": "Fournisseur introuvable.",
+  "productImportNotFound": "Import introuvable.",
+  "invalidProductSource": "Seuls les liens Taobao, Tmall et 1688 sécurisés sont acceptés.",
+  "productImportFailed": "L’import a échoué. Consultez son statut avant de réessayer.",
+  "productImportsRetrieved": "Imports récupérés.",
+  "productTranslationUpdated": "Traduction mise à jour et validée.",
+  "productTranslationsRequireReview": "Les traductions française et malgache doivent être relues avant publication."
+}
