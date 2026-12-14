@@ -1,0 +1,15 @@
+{
+  "name": "@mada-taobao/admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1 --port 3003",
+    "build": "nuxt build",
+    "preview": "nuxt preview --host 127.0.0.1 --port 3003"
+  },
+  "dependencies": {
+    "nuxt": "^4.0.0",
+    "vue": "^3.5.0"
+  }
+}
