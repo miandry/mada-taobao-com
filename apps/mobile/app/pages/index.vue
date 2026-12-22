@@ -15,15 +15,14 @@ const locale = useState<Locale>('mada-locale', () => 'fr');
 const accessToken = useState<string>('mada-mobile-access-token', () => '');
 const tab = ref<Tab>('search');
 const screen = ref<Screen>('main');
-const search = ref('');
-const marketplace = ref<'1688' | 'taobao'>('1688');
-const searchMode = ref<'keyword' | 'image' | 'link'>('keyword');
-const hioBuyResults = ref<AppProduct[] | null>(null);
-const hioBuyBusy = ref(false);
-const hioBuyError = ref('');
+const route = useRoute();
+const ps = useProductSearch(locale);
+const { q: search, channel: marketplace, mode: searchMode, busy: hioBuyBusy, error: hioBuyError, imagePreview: photoPreview, imageBusy, sort, priceMin, priceMax, total: resultTotal, searched } = ps;
+const hioBuyResults = computed<AppProduct[] | null>(() => ps.items.value === null ? null : ps.items.value.map(mapHioBuyProduct));
 const linkInput = ref('');
 const photoInput = ref<HTMLInputElement | null>(null);
-const photoPreview = ref('');
+const cameraInput = ref<HTMLInputElement | null>(null);
+const showFilters = ref(false);
 const selectedProduct = ref<AppProduct | null>(null);
 const selectedImageIndex = ref(0);
 const selectedVariantIndex = ref(0);
@@ -83,6 +82,7 @@ const liveProducts = computed<AppProduct[]>(() => (catalog.value?.data?.items ??
 const usingDemo = computed(() => import.meta.dev && liveProducts.value.length === 0 && hioBuyResults.value === null && !search.value.trim());
 const products = computed<AppProduct[]>(() => hioBuyResults.value ?? (liveProducts.value.length ? liveProducts.value : (usingDemo.value ? demoProducts.map((product) => ({ ...product, isDemo: true })) : [])));
 const filteredProducts = computed(() => {
+  if (hioBuyResults.value) return hioBuyResults.value;
   const term = search.value.trim().toLocaleLowerCase(locale.value === 'mg' ? 'mg-MG' : 'fr-FR');
   return term ? products.value.filter((product) => `${product.title} ${product.category}`.toLocaleLowerCase().includes(term)) : products.value;
 });
@@ -131,12 +131,60 @@ function openTab(value: Tab) {
   tab.value = value;
 }
 
-function selectSearchMode(mode: 'keyword' | 'image' | 'link') {
-  searchMode.value = mode;
-  if (mode === 'image') photoInput.value?.click();
+const searchModes = computed(() => [
+  { id: 'keyword' as const, icon: '⌕', label: locale.value === 'mg' ? 'Teny' : 'Mots-clés' },
+  { id: 'image' as const, icon: '▧', label: locale.value === 'mg' ? 'Sary' : 'Photo' },
+  { id: 'imageUrl' as const, icon: '⧉', label: locale.value === 'mg' ? 'URL sary' : 'URL d’image' },
+  { id: 'link' as const, icon: '↗', label: locale.value === 'mg' ? 'Rohy' : 'Lien produit' },
+]);
+const searchPlaceholder = computed(() => {
+  const mg = locale.value === 'mg';
+  if (searchMode.value === 'image') return mg ? 'Teny fanampiny (tsy voatery)…' : 'Mot-clé pour affiner (facultatif)…';
+  if (searchMode.value === 'imageUrl') return mg ? 'Apetaho ny adiresin’ny sary (https://…)' : 'Collez l’adresse d’une image (https://…)';
+  if (searchMode.value === 'link') return mg ? 'Apetaho rohy Taobao, Tmall na 1688' : 'Collez un lien Taobao, Tmall ou 1688';
+  return mg ? 'Inona no tadiavinao?' : 'Que cherchez-vous ?';
+});
+const resultSummary = computed(() => {
+  const done = searched.value;
+  if (!done || done.mode === 'link') return '';
+  const mg = locale.value === 'mg';
+  const source = done.channel === '1688' ? '1688' : 'Taobao';
+  const count = new Intl.NumberFormat(mg ? 'mg-MG' : 'fr-FR').format(resultTotal.value);
+  if (done.mode === 'keyword') return mg ? `${count} valiny ao amin’ny ${source}` : `${count} ${resultTotal.value > 1 ? 'résultats' : 'résultat'} sur ${source}`;
+  return mg ? `${count} vokatra mitovy ao amin’ny ${source}` : `${count} produits similaires sur ${source}`;
+});
+
+function selectSearchMode(mode: 'keyword' | 'image' | 'imageUrl' | 'link') {
+  ps.setMode(mode);
 }
 
-async function openProduct(product: AppProduct) {
+function setSort(value: '' | 'PRICE_ASC' | 'PRICE_DESC') {
+  if (sort.value === value) return;
+  sort.value = value;
+  void ps.applyFilters();
+}
+
+async function applyPriceFilter() {
+  showFilters.value = false;
+  await ps.applyFilters();
+}
+
+function resetSearch() {
+  ps.clearResults();
+  ps.clearImage();
+  search.value = '';
+  sort.value = '';
+  priceMin.value = '';
+  priceMax.value = '';
+  void navigateTo({ query: {} }, { replace: true });
+}
+
+watch(ps.detail, (item) => {
+  if (!item) return;
+  void openProduct(mapHioBuyProduct(item), false);
+});
+
+async function openProduct(product: AppProduct, loadDetail = true) {
   selectedProduct.value = product;
   selectedImageIndex.value = 0;
   selectedVariantIndex.value = 0;
@@ -144,7 +192,7 @@ async function openProduct(product: AppProduct) {
   selectedSize.value = Math.max(0, product.sizes.indexOf('42'));
   quantity.value = Math.max(1, product.minimumOrder || 1);
   screen.value = 'product';
-  if (!product.providerProduct || product.isDemo) return;
+  if (!loadDetail || !product.providerProduct || product.isDemo) return;
   detailBusy.value = true;
   try {
     const channel = product.sourcePlatform === '1688' ? '1688' : 'taobao';
@@ -158,27 +206,9 @@ async function openProduct(product: AppProduct) {
 }
 
 async function searchHioBuy() {
-  if (searchMode.value === 'image') { photoInput.value?.click(); return; }
-  if (searchMode.value === 'link') { linkInput.value = search.value.trim(); await saveSourceLink(); return; }
-  if (search.value.trim().length < 2) {
-    hioBuyError.value = locale.value === 'mg' ? 'Manorata teny 2 farafahakeliny.' : 'Saisissez au moins 2 caractères.';
-    return;
-  }
-  hioBuyBusy.value = true;
-  hioBuyError.value = '';
-  try {
-    const result = await $fetch<{ items?: HioBuyItem[]; data?: { items?: HioBuyItem[] } }>('/api/products/search', {
-      method: 'POST', body: { channel: marketplace.value, keyword: search.value.trim(), page: 1, page_size: 20, language: locale.value },
-    });
-    const items = result.items ?? result.data?.items ?? [];
-    hioBuyResults.value = items.map(mapHioBuyProduct);
-    if (!items.length) hioBuyError.value = copy.value.noResults;
-  } catch (error: any) {
-    hioBuyResults.value = null;
-    hioBuyError.value = error?.data?.statusMessage || (locale.value === 'mg' ? 'Tsy mandeha ny fikarohana. Hamarino ny fanalahidy HioBuy.' : 'Recherche indisponible. Vérifiez la clé API HioBuy du serveur.');
-  } finally {
-    hioBuyBusy.value = false;
-  }
+  if (searchMode.value === 'image' && !photoPreview.value) { photoInput.value?.click(); return; }
+  tab.value = 'search';
+  await ps.submit();
 }
 
 function proxyProductImage(value: unknown): string | undefined {
@@ -237,42 +267,20 @@ function goBack() {
 
 async function saveSourceLink() {
   const value = linkInput.value.trim();
-  if (!/^https?:\/\//i.test(value)) {
-    notify(locale.value === 'mg' ? 'Ampidiro rohy Taobao na 1688 manan-kery.' : 'Saisissez un lien Taobao ou 1688 valide.');
-    return;
-  }
-  localStorage.setItem('mada-demo-product-link', value);
-  hioBuyBusy.value = true;
-  hioBuyError.value = '';
-  try {
-    const result = await $fetch<{ product?: any; data?: { product?: any } }>('/api/products/detail', { method: 'POST', body: { url: value, language: locale.value } });
-    selectedProduct.value = mapHioBuyProduct(result.product ?? result.data?.product ?? result);
-    screen.value = 'product';
-  } catch (error: any) {
-    hioBuyError.value = error?.data?.statusMessage || (locale.value === 'mg' ? 'Tsy afaka namaky ilay rohy.' : 'Impossible de lire ce lien produit.');
-    notify(hioBuyError.value);
-  } finally { hioBuyBusy.value = false; }
+  ps.setMode('link');
+  search.value = value;
+  await ps.submit();
+  if (ps.error.value) notify(ps.error.value);
 }
 
 async function handlePhoto(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  if (!file.type.startsWith('image/')) return notify(locale.value === 'mg' ? 'Misafidiana sary azafady.' : 'Choisissez un fichier image.');
-  if (file.size > 4 * 1024 * 1024) return notify(locale.value === 'mg' ? 'Latsaky ny 4 MB ny sary.' : 'Choisissez une image de moins de 4 Mo.');
-  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value);
-  photoPreview.value = URL.createObjectURL(file);
-  hioBuyBusy.value = true;
-  hioBuyError.value = '';
-  try {
-    const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-    const result = await $fetch<{ items?: any[]; data?: { items?: any[] } }>('/api/products/search-by-image', { method: 'POST', body: { channel: marketplace.value, image_base64: dataUrl.split(',')[1], language: locale.value } });
-    hioBuyResults.value = (result.items ?? result.data?.items ?? []).map(mapHioBuyProduct);
-    tab.value = 'search';
-    if (!hioBuyResults.value.length) hioBuyError.value = copy.value.noResults;
-  } catch (error: any) {
-    hioBuyError.value = error?.data?.statusMessage || copy.value.photoHint;
-    notify(hioBuyError.value);
-  } finally { hioBuyBusy.value = false; }
+  const input = event.target as HTMLInputElement;
+  const ok = await ps.setImageFile(input.files?.[0]);
+  input.value = '';
+  if (!ok) { if (ps.error.value) notify(ps.error.value); return; }
+  screen.value = 'main';
+  tab.value = 'search';
+  await ps.submit();
 }
 
 async function submitAuth() {
@@ -310,6 +318,7 @@ async function logoutSession() {
 onMounted(() => {
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
+  if (route.query.mode) { tab.value = 'search'; void ps.restoreFromQuery(); }
   if (!accessToken.value) {
     void $fetch<{ data: { accessToken: string } }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale.value } })
       .then((result) => { accessToken.value = result.data.accessToken; })
@@ -343,7 +352,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
       <template v-if="screen === 'main' && tab === 'home'">
         <section class="home-hero">
           <div class="hero-copy"><p class="hero-eyebrow">MADA TAOBAO · MADAGASCAR</p><h2>{{ copy.hero }}</h2></div>
-          <label class="hero-search"><span>⌕</span><input v-model="search" :placeholder="copy.search" @focus="tab = 'search'"><kbd>⌕</kbd></label>
+          <label class="hero-search"><span>⌕</span><input v-model="search" :placeholder="copy.search" enterkeyhint="search" @keyup.enter="ps.setMode('keyword'); searchHioBuy()"><kbd>⌕</kbd></label>
           <div class="hero-decoration" aria-hidden="true"><span>中</span><i>✦</i></div>
         </section>
 
@@ -380,19 +389,60 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
       </template>
 
       <template v-else-if="screen === 'main' && tab === 'search'">
-        <div class="search-page"><div class="search-panel">
-          <div class="marketplace-switch" role="group" :aria-label="locale === 'mg' ? 'Tsena' : 'Marketplace'"><button :class="{ active: marketplace === '1688' }" @click="marketplace = '1688'; hioBuyResults = null">1688</button><button :class="{ active: marketplace === 'taobao' }" @click="marketplace = 'taobao'; hioBuyResults = null">Taobao</button></div>
-          <label v-if="searchMode !== 'image'" class="search-input"><span>{{ searchMode === 'link' ? '↗' : '⌕' }}</span><input v-model="search" autofocus :placeholder="searchMode === 'link' ? (locale === 'mg' ? 'Apetaho eto ny rohin’ny vokatra' : 'Collez le lien du produit ici') : (locale === 'mg' ? 'Hitady vokatra…' : 'Rechercher un produit…')" @keyup.enter="searchHioBuy"><button v-if="search" :aria-label="locale === 'mg' ? 'Fafao' : 'Effacer'" @click="search = ''; hioBuyResults = null">×</button></label>
-          <div v-else class="image-upload-control"><span class="upload-image-icon">▧</span><div><strong>{{ photoPreview ? (locale === 'mg' ? 'Sary voafidy' : 'Image sélectionnée') : (locale === 'mg' ? 'Ampidiro ny sarinao' : 'Ajoutez une image produit') }}</strong><small>{{ photoPreview ? (locale === 'mg' ? 'Vonona hikaroka' : 'Prête pour la recherche') : (locale === 'mg' ? 'PNG na JPEG · hatramin’ny 4 MB' : 'PNG ou JPEG · 4 Mo maximum') }}</small></div><button type="button" @click="photoInput?.click()">{{ photoPreview ? (locale === 'mg' ? 'Hanova' : 'Changer') : (locale === 'mg' ? 'Misafidy' : 'Choisir une image') }}</button></div>
-          <div class="search-mode-row" role="group" :aria-label="locale === 'mg' ? 'Karazana fikarohana' : 'Type de recherche'"><button :class="{ active: searchMode === 'keyword' }" @click="selectSearchMode('keyword')"><span>⌕</span>{{ locale === 'mg' ? 'Fikarohana' : 'Recherche' }}</button><button :class="{ active: searchMode === 'image' }" @click="selectSearchMode('image')"><span>▧</span>{{ locale === 'mg' ? 'Fikarohana amin’ny sary' : 'Recherche image' }}</button><button :class="{ active: searchMode === 'link' }" @click="selectSearchMode('link')"><span>↗</span>{{ locale === 'mg' ? 'Fikarohana amin’ny rohy' : 'Recherche par lien' }}</button></div>
-          <button class="marketplace-search" :disabled="hioBuyBusy" @click="searchHioBuy">{{ hioBuyBusy ? '…' : (locale === 'mg' ? 'Hitady' : 'Rechercher') }}</button>
-          <input ref="photoInput" class="visually-hidden" type="file" accept="image/*" @change="handlePhoto">
-          </div>
+        <div class="search-page">
+          <form class="search-panel" @submit.prevent="searchHioBuy">
+            <div class="marketplace-switch" role="tablist" :aria-label="locale === 'mg' ? 'Tsena' : 'Marketplace'">
+              <button type="button" role="tab" :class="{ active: marketplace === '1688' }" :aria-selected="marketplace === '1688'" @click="ps.setChannel('1688')">1688</button>
+              <button type="button" role="tab" :class="{ active: marketplace === 'taobao' }" :aria-selected="marketplace === 'taobao'" @click="ps.setChannel('taobao')">Taobao</button>
+            </div>
+            <div class="search-box">
+              <textarea v-model="search" class="search-textarea" rows="2" enterkeyhint="search" :inputmode="searchMode === 'imageUrl' || searchMode === 'link' ? 'url' : 'search'" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="locale === 'mg' ? 'Fikarohana' : 'Recherche'" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchHioBuy" @paste="ps.handlePaste"></textarea>
+              <button v-if="search" type="button" class="search-clear" :aria-label="locale === 'mg' ? 'Fafao' : 'Effacer'" @click="search = ''">×</button>
+              <div v-if="searchMode === 'image'" class="photo-row">
+                <div v-if="photoPreview" class="photo-thumb">
+                  <img :src="photoPreview" :alt="locale === 'mg' ? 'Sary voafidy' : 'Image choisie'">
+                  <button type="button" :aria-label="locale === 'mg' ? 'Esorina ny sary' : 'Retirer l’image'" @click="ps.clearImage()">×</button>
+                </div>
+                <button type="button" class="photo-source" :disabled="imageBusy" @click="cameraInput?.click()"><span aria-hidden="true">◉</span>{{ locale === 'mg' ? 'Fakantsary' : 'Caméra' }}</button>
+                <button type="button" class="photo-source" :disabled="imageBusy" @click="photoInput?.click()"><span aria-hidden="true">▧</span>{{ locale === 'mg' ? 'Galeria' : 'Galerie' }}</button>
+              </div>
+              <p v-if="searchMode === 'image' && imageBusy" class="photo-status" role="status">{{ locale === 'mg' ? 'Eo am-panomanana ny sary…' : 'Préparation de l’image…' }}</p>
+            </div>
+            <div class="search-mode-row" role="group" :aria-label="locale === 'mg' ? 'Karazana fikarohana' : 'Type de recherche'">
+              <button v-for="option in searchModes" :key="option.id" type="button" :class="{ active: searchMode === option.id }" :aria-pressed="searchMode === option.id" @click="selectSearchMode(option.id)"><span aria-hidden="true">{{ option.icon }}</span>{{ option.label }}</button>
+            </div>
+            <button class="marketplace-search" type="submit" :disabled="hioBuyBusy || imageBusy">{{ hioBuyBusy ? (locale === 'mg' ? 'Mitady…' : 'Recherche…') : (locale === 'mg' ? 'Hitady' : 'Rechercher') }}</button>
+            <input ref="photoInput" class="visually-hidden" type="file" accept="image/*" @change="handlePhoto">
+            <input ref="cameraInput" class="visually-hidden" type="file" accept="image/*" capture="environment" @change="handlePhoto">
+          </form>
+
           <p v-if="hioBuyError" class="search-feedback" role="status">{{ hioBuyError }}</p>
-          <div v-if="hioBuyBusy" class="inline-state" role="status">{{ locale === 'mg' ? 'Mitady ao amin’ny tsena…' : 'Recherche sur la marketplace…' }}</div>
-          <div v-if="usingDemo" class="demo-banner compact-demo"><span class="demo-dot"></span><div><strong>{{ copy.demo }}</strong><p>{{ copy.demoNote }}</p></div></div>
-          <div v-if="filteredProducts.length" class="product-grid search-grid"><button v-for="product in filteredProducts" :key="product.id" class="product-card" @click="openProduct(product)"><span v-if="product.isDemo" class="demo-chip">DEMO</span><span class="product-image" :class="`tone-${product.color}`"><span class="product-image-fallback">{{ product.icon }}</span><img v-if="product.imageUrl" :src="product.imageUrl" :alt="product.title" @load="markImageLoaded" @error="hideBrokenImage"></span><span class="product-content"><strong>{{ locale === 'mg' ? product.titleMg : product.title }}</strong><small>¥ {{ product.priceCny }} · {{ product.sourcePlatform }}</small><small v-if="!product.isDemo && rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</small><span v-if="product.isDemo" class="stars">★ {{ product.rating }} <i>({{ product.reviews }})</i></span></span></button></div>
-          <p v-else-if="!hioBuyError" class="empty-products">{{ copy.noResults }}</p>
+          <div v-if="hioBuyBusy" class="inline-state search-loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Mitady ao amin’ny tsena…' : 'Recherche sur la marketplace…' }}</div>
+
+          <section v-if="searched && searched.mode !== 'link' && !hioBuyBusy" class="results-bar">
+            <div class="results-title">
+              <img v-if="searched.mode === 'image' && photoPreview" :src="photoPreview" alt="">
+              <div><strong>{{ searched.mode === 'keyword' ? (locale === 'mg' ? `« ${searched.q} »` : `« ${searched.q} »`) : (locale === 'mg' ? 'Fikarohana amin’ny sary' : 'Recherche par image') }}</strong><small v-if="resultSummary">{{ resultSummary }}</small></div>
+              <button type="button" class="results-reset" @click="resetSearch">{{ locale === 'mg' ? 'Fafao' : 'Effacer' }}</button>
+            </div>
+            <div class="results-controls">
+              <div class="sort-chips" role="group" :aria-label="locale === 'mg' ? 'Alahatra' : 'Trier'">
+                <button type="button" :class="{ active: sort === '' }" :aria-pressed="sort === ''" @click="setSort('')">{{ locale === 'mg' ? 'Mifanaraka' : 'Pertinence' }}</button>
+                <button type="button" :class="{ active: sort === 'PRICE_ASC' }" :aria-pressed="sort === 'PRICE_ASC'" @click="setSort('PRICE_ASC')">{{ locale === 'mg' ? 'Vidiny ↑' : 'Prix ↑' }}</button>
+                <button type="button" :class="{ active: sort === 'PRICE_DESC' }" :aria-pressed="sort === 'PRICE_DESC'" @click="setSort('PRICE_DESC')">{{ locale === 'mg' ? 'Vidiny ↓' : 'Prix ↓' }}</button>
+              </div>
+              <button type="button" class="filter-toggle" :class="{ active: showFilters || priceMin || priceMax }" :aria-expanded="showFilters" @click="showFilters = !showFilters">¥ {{ locale === 'mg' ? 'Vidiny' : 'Prix' }}</button>
+            </div>
+            <form v-if="showFilters" class="price-row" @submit.prevent="applyPriceFilter">
+              <input v-model="priceMin" type="number" min="0" step="0.01" inputmode="decimal" :placeholder="locale === 'mg' ? 'Kely ¥' : 'Min ¥'" :aria-label="locale === 'mg' ? 'Vidiny farany ambany' : 'Prix minimum'">
+              <input v-model="priceMax" type="number" min="0" step="0.01" inputmode="decimal" :placeholder="locale === 'mg' ? 'Be ¥' : 'Max ¥'" :aria-label="locale === 'mg' ? 'Vidiny farany ambony' : 'Prix maximum'">
+              <button type="submit">{{ locale === 'mg' ? 'Ampiharo' : 'Appliquer' }}</button>
+            </form>
+          </section>
+
+          <div v-if="usingDemo && !searched" class="demo-banner compact-demo"><span class="demo-dot"></span><div><strong>{{ copy.demo }}</strong><p>{{ copy.demoNote }}</p></div></div>
+          <div v-if="!hioBuyBusy && filteredProducts.length" class="product-grid search-grid"><button v-for="product in filteredProducts" :key="product.id" class="product-card" @click="openProduct(product)"><span v-if="product.isDemo" class="demo-chip">DEMO</span><span class="product-image" :class="`tone-${product.color}`"><span class="product-image-fallback">{{ product.icon }}</span><img v-if="product.imageUrl" :src="product.imageUrl" :alt="product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage"></span><span class="product-content"><strong>{{ locale === 'mg' ? product.titleMg : product.title }}</strong><small>¥ {{ product.priceCny }} · {{ product.sourcePlatform }}</small><small v-if="!product.isDemo && rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</small><span v-if="product.isDemo" class="stars">★ {{ product.rating }} <i>({{ product.reviews }})</i></span></span></button></div>
+          <p v-else-if="!hioBuyError && !hioBuyBusy" class="empty-products">{{ copy.noResults }}</p>
         </div>
       </template>
 
