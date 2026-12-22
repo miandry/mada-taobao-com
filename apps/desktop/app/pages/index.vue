@@ -17,17 +17,15 @@ type CatalogResponse = {
 };
 
 const locale = useState<Locale>('mada-locale', () => 'fr');
-const search = ref('');
-const marketplace = ref<'1688' | 'taobao'>('1688');
-const searchMode = ref<'keyword' | 'image' | 'link'>('keyword');
+const searchState = useProductSearch(locale);
+const { channel: marketplace, mode: searchMode, q: search, sort, priceMin, priceMax, imagePreview, imageName, imageBusy, total: resultTotal, busy: remoteBusy, error: remoteError, searched } = searchState;
 const imageInput = ref<HTMLInputElement | null>(null);
-const remoteProducts = ref<Array<Product & { remoteImage?: string }> | null>(null);
-const remoteBusy = ref(false);
-const remoteError = ref('');
+const dragActive = ref(false);
+const remoteProducts = computed<Array<Product & { remoteImage?: string }> | null>(() => searchState.items.value === null ? null : searchState.items.value.map(mapSearchItem));
 const selectedRemoteProduct = ref<any>(null);
 const remoteDetailBusy = ref(false);
 const remoteImageIndex = ref(0);
-const catalogQuery = computed(() => ({ locale: locale.value, search: search.value.trim() || undefined }));
+const catalogQuery = computed(() => ({ locale: locale.value, search: (searchMode.value === 'keyword' && search.value.trim()) || undefined }));
 const { data: catalog, pending, error } = await useFetch<CatalogResponse>('/api/catalog', {
   query: catalogQuery,
   watch: [catalogQuery],
@@ -107,61 +105,124 @@ function proxyProductImage(value: unknown): string | undefined {
   return `/api/products/image?url=${encodeURIComponent(source)}`;
 }
 
-function selectSearchMode(mode: 'keyword' | 'image' | 'link') {
-  searchMode.value = mode;
-  if (mode === 'image') imageInput.value?.click();
+const searchModes = computed(() => [
+  { id: 'keyword' as const, icon: '⌕', label: locale.value === 'fr' ? 'Mots-clés' : 'Teny' },
+  { id: 'image' as const, icon: '▧', label: locale.value === 'fr' ? 'Image' : 'Sary' },
+  { id: 'imageUrl' as const, icon: '⧉', label: locale.value === 'fr' ? 'URL d’image' : 'URL sary' },
+  { id: 'link' as const, icon: '↗', label: locale.value === 'fr' ? 'Lien produit' : 'Rohy' },
+]);
+const searchPlaceholder = computed(() => {
+  const fr = locale.value === 'fr';
+  if (searchMode.value === 'image') return fr ? 'Mot-clé facultatif pour affiner la recherche par image…' : 'Teny fanampiny hanatsarana ny fikarohana amin’ny sary (tsy voatery)…';
+  if (searchMode.value === 'imageUrl') return fr ? 'Collez l’adresse d’une image (https://…) pour trouver des produits similaires' : 'Apetaho ny adiresin’ny sary (https://…) hitadiavana vokatra mitovy';
+  if (searchMode.value === 'link') return fr ? 'Collez un lien produit Taobao, Tmall ou 1688…' : 'Apetaho rohy vokatra Taobao, Tmall na 1688…';
+  return fr ? 'Que cherchez-vous ? ex. sac à dos imperméable…' : 'Inona no tadiavinao? oh. kitapo tsy tantera-drano…';
+});
+const searchSuggestions = computed(() => locale.value === 'fr'
+  ? ['écouteurs sans fil', 'coque de téléphone', 'sac à main', 'lampe de bureau', 'baskets']
+  : ['écouteurs sans fil', 'kitapo', 'jiro latabatra', 'kiraro fanatanjahan-tena', 'coque finday']);
+const resultHeading = computed(() => {
+  const fr = locale.value === 'fr';
+  const done = searched.value;
+  if (!done) return '';
+  if (done.mode === 'image' || done.mode === 'imageUrl') return fr ? 'Résultats de la recherche par image' : 'Valin’ny fikarohana amin’ny sary';
+  return fr ? `Résultats pour « ${done.q} »` : `Valiny ho an’ny « ${done.q} »`;
+});
+const resultSubheading = computed(() => {
+  const done = searched.value;
+  if (!done || done.mode === 'link') return '';
+  const fr = locale.value === 'fr';
+  const source = done.channel === '1688' ? '1688' : 'Taobao';
+  const count = new Intl.NumberFormat(fr ? 'fr-FR' : 'mg-MG').format(resultTotal.value);
+  const kind = done.mode === 'keyword' ? (fr ? 'Produits sur' : 'Vokatra ao amin’ny') : (fr ? 'Produits similaires sur' : 'Vokatra mitovy ao amin’ny');
+  return `${kind} ${source} · ${count} ${fr ? (resultTotal.value > 1 ? 'résultats' : 'résultat') : 'valiny'}`;
+});
+
+function mapSearchItem(item: any): Product & { remoteImage?: string } {
+  const imageValue = item.image || item.image_url || item.images?.[0];
+  const image = typeof imageValue === 'string' ? imageValue : imageValue?.url || imageValue?.main || imageValue?.image_url;
+  const platform = item.channel === '1688' || (!item.channel && searched.value?.channel === '1688') ? 'ALIBABA_1688' : 'TAOBAO';
+  return {
+    id: String(item.id || item.source_product_id || ''), sku: String(item.source_product_id || item.id || ''),
+    title: item.title?.translated || item.title?.original || item.title || item.source_product_id || 'Product',
+    sourcePlatform: platform, priceCny: String(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? item.price?.amount ?? 0),
+    availability: 'UNKNOWN', remoteImage: proxyProductImage(image),
+  };
+}
+
+function mapDetail(item: any, fallback?: Partial<Product>) {
+  const images = (Array.isArray(item.images) ? item.images.map((image: any) => typeof image === 'string' ? image : image?.url).filter(Boolean) : []);
+  if (item.image) images.unshift(item.image);
+  return {
+    ...item,
+    title: item.title?.translated || item.title?.original || item.title || fallback?.title || 'Product',
+    description: (typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
+    priceCny: Number(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? fallback?.priceCny ?? 0),
+    images: [...new Set(images.map(proxyProductImage).filter(Boolean))],
+    titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url,
+    variants: Array.isArray(item.variants) ? item.variants : [], attributes: Array.isArray(item.attributes) ? item.attributes : [],
+  };
+}
+
+async function scrollToResults() {
+  await nextTick();
+  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
 }
 
 async function searchMarketplace() {
-  if (searchMode.value === 'image') { imageInput.value?.click(); return; }
-  if ((searchMode.value === 'keyword' && search.value.trim().length < 2) || (searchMode.value === 'link' && !/^https?:\/\//i.test(search.value.trim()))) {
-    remoteError.value = locale.value === 'mg' ? 'Manorata teny 2 farafahakeliny.' : 'Saisissez au moins 2 caractères.';
-    return;
-  }
-  remoteBusy.value = true;
-  remoteError.value = '';
-  try {
-    if (searchMode.value === 'link') {
-      const result = await $fetch<{ product?: any; data?: { product?: any } }>('/api/products/detail', { method: 'POST', body: { url: search.value.trim(), language: locale.value } });
-      const item = result.product ?? result.data?.product ?? result;
-      const imageValue = item.image || item.image_url || item.images?.[0];
-      const image = proxyProductImage(typeof imageValue === 'string' ? imageValue : imageValue?.url || imageValue?.main || imageValue?.image_url);
-      remoteProducts.value = [{ id: item.id || item.source_product_id || 'product', sku: item.source_product_id || item.id || '', title: item.title?.translated || item.title?.original || item.title || 'Product', sourcePlatform: item.channel === 'taobao' ? 'TAOBAO' : 'ALIBABA_1688', priceCny: String(item.price?.display_amount ?? item.price?.original_amount ?? item.price?.amount ?? 0), availability: 'UNKNOWN', remoteImage: image }];
-      await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    const result = await $fetch<{ items?: any[]; data?: { items?: any[] } }>('/api/products/search', {
-      method: 'POST', body: { channel: marketplace.value, keyword: search.value.trim(), page: 1, page_size: 20, language: locale.value },
-    });
-    remoteProducts.value = (result.items ?? result.data?.items ?? []).map((item) => ({
-      id: item.id || item.source_product_id, sku: item.source_product_id, title: item.title?.translated || item.title?.original || item.source_product_id,
-      sourcePlatform: item.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO', priceCny: String(item.price?.display_amount ?? item.price?.original_amount ?? 0), availability: 'UNKNOWN',
-      remoteImage: proxyProductImage(typeof (item.image || item.image_url) === 'string' ? (item.image || item.image_url) : (item.image || item.image_url)?.url || (item.image || item.image_url)?.main),
-    }));
-    if (!remoteProducts.value?.length) remoteError.value = locale.value === 'mg' ? 'Tsy nahitana vokatra.' : 'Aucun produit trouvé.';
-    await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-  } catch (error: any) {
-    remoteProducts.value = [];
-    remoteError.value = error?.data?.statusMessage || (locale.value === 'mg' ? 'Tsy mandeha ny fikarohana. Hamarino ny fanalahidy HioBuy.' : 'Recherche indisponible. Vérifiez la clé API HioBuy du serveur.');
-  } finally { remoteBusy.value = false; }
+  if (searchMode.value === 'image' && !imagePreview.value) { imageInput.value?.click(); return; }
+  selectedRemoteProduct.value = null;
+  await searchState.submit();
+  await scrollToResults();
 }
 
-async function searchByImage(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file) return;
-  if (!file.type.startsWith('image/') || file.size > 4 * 1024 * 1024) { remoteError.value = locale.value === 'fr' ? 'Choisissez une image de moins de 4 Mo.' : 'Misafidiana sary latsaky ny 4 MB.'; return; }
-  remoteBusy.value = true;
-  remoteError.value = '';
-  try {
-    const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-    const result = await $fetch<{ items?: any[]; data?: { items?: any[] } }>('/api/products/search-by-image', { method: 'POST', body: { channel: marketplace.value, image_base64: dataUrl.split(',')[1], language: locale.value } });
-    remoteProducts.value = (result.items ?? result.data?.items ?? []).map((item) => ({ id: item.id || item.source_product_id, sku: item.source_product_id, title: item.title?.translated || item.title?.original || item.source_product_id, sourcePlatform: marketplace.value === '1688' ? 'ALIBABA_1688' : 'TAOBAO', priceCny: String(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? 0), availability: 'UNKNOWN', remoteImage: proxyProductImage(item.image || item.image_url) }));
-    selectedRemoteProduct.value = null;
-    if (!remoteProducts.value.length) remoteError.value = locale.value === 'fr' ? 'Aucun produit trouvé.' : 'Tsy nahitana vokatra.';
-    await nextTick(); document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
-  } catch (error: any) { remoteProducts.value = []; remoteError.value = error?.data?.statusMessage || 'Image search unavailable.'; }
-  finally { remoteBusy.value = false; (event.target as HTMLInputElement).value = ''; }
+function selectSearchMode(mode: 'keyword' | 'image' | 'imageUrl' | 'link') {
+  searchState.setMode(mode);
+  if (mode === 'image' && !imagePreview.value) imageInput.value?.click();
 }
+
+async function chooseImage(event: Event) {
+  const input = event.target as HTMLInputElement;
+  await searchState.setImageFile(input.files?.[0]);
+  input.value = '';
+}
+
+async function dropImage(event: DragEvent) {
+  dragActive.value = false;
+  const file = [...(event.dataTransfer?.files ?? [])].find((entry) => entry.type.startsWith('image/'));
+  if (file) { await searchState.setImageFile(file); return; }
+  const url = event.dataTransfer?.getData('text/uri-list') || event.dataTransfer?.getData('text/plain');
+  if (url && /^https:\/\//i.test(url.trim())) { searchState.setMode('imageUrl'); search.value = url.trim(); }
+}
+
+function runSuggestion(term: string) {
+  searchState.setMode('keyword');
+  search.value = term;
+  void searchMarketplace();
+}
+
+function setSort(value: '' | 'PRICE_ASC' | 'PRICE_DESC') {
+  if (sort.value === value) return;
+  sort.value = value;
+  void searchState.applyFilters();
+}
+
+function resetSearch() {
+  searchState.clearResults();
+  searchState.clearImage();
+  search.value = '';
+  sort.value = '';
+  priceMin.value = '';
+  priceMax.value = '';
+  selectedRemoteProduct.value = null;
+  void navigateTo({ query: {}, hash: '#search' }, { replace: true });
+}
+
+watch(searchState.detail, (item) => {
+  if (!item) return;
+  selectedRemoteProduct.value = mapDetail(item);
+  remoteImageIndex.value = 0;
+});
 
 async function openRemoteProduct(product: Product & { remoteImage?: string }) {
   selectedRemoteProduct.value = { ...product, images: product.remoteImage ? [product.remoteImage] : [] };
@@ -170,17 +231,7 @@ async function openRemoteProduct(product: Product & { remoteImage?: string }) {
   try {
     const result = await $fetch<{ product?: any }>('/api/products/detail', { method: 'POST', body: { channel: product.sourcePlatform === 'ALIBABA_1688' ? '1688' : 'taobao', id: product.id, language: locale.value } });
     const item = result.product ?? result;
-    const images = (Array.isArray(item.images) ? item.images.map((image: any) => image.url).filter(Boolean) : []);
-    if (item.image) images.unshift(item.image);
-    selectedRemoteProduct.value = {
-      ...item,
-      title: item.title?.translated || item.title?.original || item.title || product.title,
-      description: (typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
-      priceCny: Number(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? product.priceCny),
-      images: [...new Set(images.map(proxyProductImage).filter(Boolean))],
-      titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url,
-      variants: Array.isArray(item.variants) ? item.variants : [], attributes: Array.isArray(item.attributes) ? item.attributes : [],
-    };
+    selectedRemoteProduct.value = mapDetail(item, product);
   } catch (error: any) {
     remoteError.value = error?.data?.statusMessage || 'Impossible de charger les détails complets.';
   } finally { remoteDetailBusy.value = false; }
@@ -200,9 +251,11 @@ function variantLabel(variant: any) {
   return (variant.attributes || []).map((attribute: any) => attribute.value || attribute.original_value).filter(Boolean).join(' · ') || variant.sku_id;
 }
 
-onMounted(() => {
+onMounted(async () => {
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
+  await searchState.restoreFromQuery();
+  if (searched.value || remoteError.value) await scrollToResults();
 });
 
 useSeoMeta({
@@ -243,33 +296,39 @@ useSeoMeta({
             <h1>{{ copy.heroA }}<br><span>{{ copy.heroB }}</span></h1>
             <p class="hero-description">{{ copy.heroText }}</p>
 
-            <form id="search" class="hero-product-search" @submit.prevent="searchMarketplace">
-              <div class="search-toolbar">
-                <div class="segmented hero-marketplaces" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
-                  <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="marketplace = '1688'; remoteProducts = null">1688</button>
-                  <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button>
-                </div>
-                <div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'">
-                  <button type="button" :class="{ active: searchMode === 'keyword' }" :aria-pressed="searchMode === 'keyword'" @click="selectSearchMode('keyword')"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button>
-                  <button type="button" :class="{ active: searchMode === 'image' }" :aria-pressed="searchMode === 'image'" @click="selectSearchMode('image')"><span aria-hidden="true">▧</span>{{ locale === 'fr' ? 'Image' : 'Sary' }}</button>
-                  <button type="button" :class="{ active: searchMode === 'link' }" :aria-pressed="searchMode === 'link'" @click="selectSearchMode('link')"><span aria-hidden="true">↗</span>{{ locale === 'fr' ? 'Lien' : 'Rohy' }}</button>
-                </div>
+            <form id="search" class="hero-product-search" :class="{ 'is-dragging': dragActive }" @submit.prevent="searchMarketplace" @dragenter.prevent="dragActive = true" @dragover.prevent="dragActive = true" @dragleave.self="dragActive = false" @drop.prevent="dropImage">
+              <div class="segmented hero-marketplaces" role="tablist" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
+                <button type="button" role="tab" :class="{ active: marketplace === '1688' }" :aria-selected="marketplace === '1688'" @click="searchState.setChannel('1688')">1688</button>
+                <button type="button" role="tab" :class="{ active: marketplace === 'taobao' }" :aria-selected="marketplace === 'taobao'" @click="searchState.setChannel('taobao')">Taobao</button>
               </div>
-              <div class="search-row">
-                <div class="hero-product-search-entry">
-                  <span class="entry-icon" aria-hidden="true">{{ searchMode === 'link' ? '↗' : searchMode === 'image' ? '▧' : '⌕' }}</span>
-                  <input v-if="searchMode !== 'image'" v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit…' : 'Apetaho ny rohy vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')">
-                  <div v-else class="hero-upload-hint">
-                    <span><strong>{{ locale === 'fr' ? 'Recherche par image' : 'Fikarohana amin’ny sary' }}</strong><small>{{ locale === 'fr' ? 'PNG ou JPEG · 4 Mo maximum' : 'PNG na JPEG · hatramin’ny 4 MB' }}</small></span>
-                    <button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button>
+              <div class="search-box-panel">
+                <textarea v-model="search" class="search-textarea" rows="2" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="copy.searchLabel" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchMarketplace" @paste="searchState.handlePaste"></textarea>
+                <div v-if="searchMode === 'image'" class="search-image-row">
+                  <div v-if="imagePreview" class="search-thumb">
+                    <img :src="imagePreview" :alt="imageName || (locale === 'fr' ? 'Image choisie' : 'Sary voafidy')">
+                    <button type="button" class="search-thumb-remove" :aria-label="locale === 'fr' ? 'Retirer l’image' : 'Esorina ny sary'" @click="searchState.clearImage()">×</button>
                   </div>
+                  <button v-else type="button" class="search-dropzone" :disabled="imageBusy" @click="imageInput?.click()">
+                    <span aria-hidden="true">▧</span>
+                    <span><strong>{{ imageBusy ? (locale === 'fr' ? 'Préparation de l’image…' : 'Eo am-panomanana ny sary…') : (locale === 'fr' ? 'Choisissez, glissez ou collez une image' : 'Misafidiana, atsofohy na apetaho sary') }}</strong><small>{{ locale === 'fr' ? 'JPEG, PNG ou WebP · réduite automatiquement à moins de 4 Mo' : 'JPEG, PNG na WebP · ahena ho latsaky ny 4 MB ho azy' }}</small></span>
+                  </button>
+                  <button v-if="imagePreview" type="button" class="search-change-image" @click="imageInput?.click()">{{ locale === 'fr' ? 'Changer d’image' : 'Hanova sary' }}</button>
                 </div>
-                <button class="hero-search-submit" type="submit" :disabled="remoteBusy">
-                  <span v-if="remoteBusy" class="loading-orbit loading-orbit-dark" aria-hidden="true"></span>
-                  {{ remoteBusy ? (locale === 'fr' ? 'Recherche…' : 'Mitady…') : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}
-                </button>
+                <div class="search-panel-footer">
+                  <div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'">
+                    <button v-for="option in searchModes" :key="option.id" type="button" :class="{ active: searchMode === option.id }" :aria-pressed="searchMode === option.id" @click="selectSearchMode(option.id)"><span aria-hidden="true">{{ option.icon }}</span>{{ option.label }}</button>
+                  </div>
+                  <button class="hero-search-submit" type="submit" :disabled="remoteBusy || imageBusy">
+                    <span v-if="remoteBusy" class="loading-orbit loading-orbit-dark" aria-hidden="true"></span>
+                    {{ remoteBusy ? (locale === 'fr' ? 'Recherche…' : 'Mitady…') : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}
+                  </button>
+                </div>
               </div>
+              <p v-if="dragActive" class="search-drop-hint" aria-hidden="true">{{ locale === 'fr' ? 'Déposez l’image pour lancer une recherche visuelle' : 'Avelao eto ny sary hitadiavana' }}</p>
             </form>
+            <div v-if="searchMode === 'keyword'" class="search-suggestions" :aria-label="locale === 'fr' ? 'Suggestions' : 'Soso-kevitra'">
+              <button v-for="term in searchSuggestions" :key="term" type="button" @click="runSuggestion(term)">{{ term }}</button>
+            </div>
 
             <div class="hero-buttons">
               <a class="button button-outline" href="#catalog">{{ copy.primaryCta }} <span aria-hidden="true">↗</span></a>
@@ -310,7 +369,21 @@ useSeoMeta({
 
       <section id="catalog" class="catalog-section section-space">
         <div class="page-width">
-          <div class="section-heading catalog-heading">
+          <div v-if="searched" class="section-heading catalog-heading results-heading">
+            <div>
+              <p class="section-kicker">{{ locale === 'fr' ? 'Recherche marketplace' : 'Fikarohana ao amin’ny tsena' }}</p>
+              <h2>{{ resultHeading }}</h2>
+              <div v-if="!remoteBusy && (resultSubheading || (searched.mode === 'image' && imagePreview))" class="results-source">
+                <img v-if="searched.mode === 'image' && imagePreview" :src="imagePreview" :alt="locale === 'fr' ? 'Image recherchée' : 'Sary nokarohina'">
+                <p v-if="resultSubheading" class="section-intro">{{ resultSubheading }}</p>
+              </div>
+            </div>
+            <div class="catalog-tools">
+              <a class="button button-small button-outline" href="#search"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Modifier la recherche' : 'Hanova ny fikarohana' }}</a>
+              <button type="button" class="button button-small button-text" @click="resetSearch">{{ locale === 'fr' ? 'Effacer' : 'Fafao' }}</button>
+            </div>
+          </div>
+          <div v-else class="section-heading catalog-heading">
             <div>
               <p class="section-kicker">{{ copy.sourcesLabel }}</p>
               <h2>{{ copy.sourcesTitle }}</h2>
@@ -318,13 +391,28 @@ useSeoMeta({
             </div>
             <div class="catalog-tools">
               <div class="segmented marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
-                <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="marketplace = '1688'; remoteProducts = null">1688</button>
-                <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button>
+                <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="searchState.setChannel('1688')">1688</button>
+                <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="searchState.setChannel('taobao')">Taobao</button>
               </div>
               <a class="button button-small button-outline" href="#search"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Rechercher' : 'Hitady' }}</a>
             </div>
           </div>
-          <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" @change="searchByImage">
+          <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" @change="chooseImage">
+
+          <div v-if="searched && searched.mode !== 'link'" class="results-toolbar">
+            <form class="price-filter" @submit.prevent="searchState.applyFilters()">
+              <span>{{ locale === 'fr' ? 'Prix' : 'Vidiny' }}</span>
+              <input v-model="priceMin" type="number" min="0" step="0.01" inputmode="decimal" :placeholder="locale === 'fr' ? 'Min ¥' : 'Kely ¥'" :aria-label="locale === 'fr' ? 'Prix minimum' : 'Vidiny farany ambany'">
+              <i aria-hidden="true">–</i>
+              <input v-model="priceMax" type="number" min="0" step="0.01" inputmode="decimal" :placeholder="locale === 'fr' ? 'Max ¥' : 'Be ¥'" :aria-label="locale === 'fr' ? 'Prix maximum' : 'Vidiny farany ambony'">
+              <button type="submit" class="button button-small button-outline" :disabled="remoteBusy">{{ locale === 'fr' ? 'Appliquer' : 'Ampiharo' }}</button>
+            </form>
+            <div class="segmented sort-switch" role="group" :aria-label="locale === 'fr' ? 'Trier par prix' : 'Alahatra araka ny vidiny'">
+              <button type="button" :class="{ active: sort === '' }" :aria-pressed="sort === ''" @click="setSort('')">{{ locale === 'fr' ? 'Pertinence' : 'Mifanaraka' }}</button>
+              <button type="button" :class="{ active: sort === 'PRICE_ASC' }" :aria-pressed="sort === 'PRICE_ASC'" @click="setSort('PRICE_ASC')">{{ locale === 'fr' ? 'Prix ↑' : 'Vidiny ↑' }}</button>
+              <button type="button" :class="{ active: sort === 'PRICE_DESC' }" :aria-pressed="sort === 'PRICE_DESC'" @click="setSort('PRICE_DESC')">{{ locale === 'fr' ? 'Prix ↓' : 'Vidiny ↓' }}</button>
+            </div>
+          </div>
 
           <p v-if="remoteError" class="catalog-alert" role="status"><span aria-hidden="true">!</span>{{ remoteError }}</p>
           <div v-if="remoteBusy || (pending && remoteProducts === null)" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ remoteBusy ? (locale === 'fr' ? 'Recherche sur la marketplace…' : 'Mitady ao amin’ny tsena…') : copy.loading }}</p></div>
