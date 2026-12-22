@@ -215,7 +215,7 @@ useSeoMeta({
   <a class="skip-link" href="#main">{{ copy.skip }}</a>
   <div class="site-shell">
     <header class="site-header">
-      <div class="header-inner">
+      <div class="header-inner page-width">
         <NuxtLink class="brand" to="/" aria-label="MadaTaobao accueil">
           <span class="brand-mark"><span></span><span></span><span></span></span>
           <span class="brand-word">mada<span>taobao</span></span>
@@ -226,12 +226,11 @@ useSeoMeta({
           <a href="#why-us">{{ copy.navWhy }}</a>
         </nav>
         <div class="header-actions">
-          <div class="language-switch" :aria-label="locale === 'fr' ? 'Choisir la langue' : 'Hisafidy fiteny'">
-            <button :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
-            <span aria-hidden="true">/</span>
-            <button :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
+          <div class="language-switch" role="group" :aria-label="locale === 'fr' ? 'Choisir la langue' : 'Hisafidy fiteny'">
+            <button type="button" :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
+            <button type="button" :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
           </div>
-          <a class="button button-small button-outline" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
+          <a class="button button-small button-primary" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
         </div>
       </div>
     </header>
@@ -240,61 +239,94 @@ useSeoMeta({
       <section class="hero-section">
         <div class="hero-grid page-width">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="eyebrow-dot"></span>{{ copy.eyebrow }}</div>
+            <div class="eyebrow eyebrow-pill"><span class="eyebrow-dot"></span>{{ copy.eyebrow }}</div>
             <h1>{{ copy.heroA }}<br><span>{{ copy.heroB }}</span></h1>
             <p class="hero-description">{{ copy.heroText }}</p>
-            <form class="hero-product-search" @submit.prevent="searchMarketplace">
-              <div class="hero-marketplaces" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'"><button type="button" :class="{ active: marketplace === '1688' }" @click="marketplace = '1688'; remoteProducts = null">1688</button><button type="button" :class="{ active: marketplace === 'taobao' }" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button></div>
-              <div class="hero-product-search-entry"><span>{{ searchMode === 'link' ? '↗' : searchMode === 'image' ? '▧' : '⌕' }}</span><input v-if="searchMode !== 'image'" v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit…' : 'Apetaho ny rohy vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')"><div v-else class="hero-upload-hint"><span>{{ locale === 'fr' ? 'Recherche par image' : 'Fikarohana amin’ny sary' }}</span><button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button></div></div>
-              <div class="hero-search-actions"><div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'"><button type="button" :class="{ active: searchMode === 'keyword' }" @click="selectSearchMode('keyword')">{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button><button type="button" :class="{ active: searchMode === 'image' }" @click="selectSearchMode('image')">{{ locale === 'fr' ? 'Recherche image' : 'Fikarohana sary' }}</button><button type="button" :class="{ active: searchMode === 'link' }" @click="selectSearchMode('link')">{{ locale === 'fr' ? 'Recherche par lien' : 'Fikarohana amin’ny rohy' }}</button></div><button class="hero-search-submit" type="submit" :disabled="remoteBusy">{{ remoteBusy ? '…' : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}</button></div>
+
+            <form id="search" class="hero-product-search" @submit.prevent="searchMarketplace">
+              <div class="search-toolbar">
+                <div class="segmented hero-marketplaces" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
+                  <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="marketplace = '1688'; remoteProducts = null">1688</button>
+                  <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button>
+                </div>
+                <div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'">
+                  <button type="button" :class="{ active: searchMode === 'keyword' }" :aria-pressed="searchMode === 'keyword'" @click="selectSearchMode('keyword')"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button>
+                  <button type="button" :class="{ active: searchMode === 'image' }" :aria-pressed="searchMode === 'image'" @click="selectSearchMode('image')"><span aria-hidden="true">▧</span>{{ locale === 'fr' ? 'Image' : 'Sary' }}</button>
+                  <button type="button" :class="{ active: searchMode === 'link' }" :aria-pressed="searchMode === 'link'" @click="selectSearchMode('link')"><span aria-hidden="true">↗</span>{{ locale === 'fr' ? 'Lien' : 'Rohy' }}</button>
+                </div>
+              </div>
+              <div class="search-row">
+                <div class="hero-product-search-entry">
+                  <span class="entry-icon" aria-hidden="true">{{ searchMode === 'link' ? '↗' : searchMode === 'image' ? '▧' : '⌕' }}</span>
+                  <input v-if="searchMode !== 'image'" v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit…' : 'Apetaho ny rohy vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')">
+                  <div v-else class="hero-upload-hint">
+                    <span><strong>{{ locale === 'fr' ? 'Recherche par image' : 'Fikarohana amin’ny sary' }}</strong><small>{{ locale === 'fr' ? 'PNG ou JPEG · 4 Mo maximum' : 'PNG na JPEG · hatramin’ny 4 MB' }}</small></span>
+                    <button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button>
+                  </div>
+                </div>
+                <button class="hero-search-submit" type="submit" :disabled="remoteBusy">
+                  <span v-if="remoteBusy" class="loading-orbit loading-orbit-dark" aria-hidden="true"></span>
+                  {{ remoteBusy ? (locale === 'fr' ? 'Recherche…' : 'Mitady…') : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}
+                </button>
+              </div>
             </form>
+
             <div class="hero-buttons">
-              <a class="button button-primary" href="#catalog">{{ copy.primaryCta }} <span aria-hidden="true">↗</span></a>
+              <a class="button button-outline" href="#catalog">{{ copy.primaryCta }} <span aria-hidden="true">↗</span></a>
               <a class="button button-text" href="#how-it-works"><span class="play-icon" aria-hidden="true">▶</span>{{ copy.secondaryCta }}</a>
             </div>
-            <div class="hero-promise"><span class="promise-check">✓</span>{{ copy.promise }}</div>
           </div>
 
           <div class="hero-art" aria-hidden="true">
-            <div class="art-halo"></div>
-            <div class="map-dots"></div>
-            <div class="route-line route-one"></div>
-            <div class="route-line route-two"></div>
-            <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">CHINE</span></div>
-            <div class="route-pin pin-mada"><span class="pin-dot"></span><span class="pin-caption">MADAGASCAR</span></div>
-            <div class="parcel-card">
-              <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> EN ROUTE</span></div>
-              <div class="parcel-box"><div class="box-tape"></div><div class="box-glow"></div><span class="box-leaf">✳</span></div>
-              <div class="parcel-bottom"><span class="parcel-label">CHINE <b>→</b> MADAGASCAR</span><span class="parcel-number">01 / 03</span></div>
+            <div class="art-panel">
+              <div class="art-halo"></div>
+              <div class="map-dots"></div>
+              <div class="route-line route-one"></div>
+              <div class="route-line route-two"></div>
+              <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">CHINE</span></div>
+              <div class="route-pin pin-mada"><span class="pin-dot"></span><span class="pin-caption">MADAGASCAR</span></div>
+              <div class="parcel-card">
+                <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> EN ROUTE</span></div>
+                <div class="parcel-box"><div class="box-tape"></div><div class="box-glow"></div><span class="box-leaf">✳</span></div>
+                <div class="parcel-bottom"><span class="parcel-label">CHINE <b>→</b> MADAGASCAR</span><span class="parcel-number">01 / 03</span></div>
+              </div>
+              <div class="floating-tag tag-sourcing"><span class="tag-icon">⌕</span><span><b>1688</b><small>ACHAT ACCOMPAGNÉ</small></span></div>
+              <div class="floating-tag tag-ariary"><span class="ariary-icon">Ar</span><span><b>Devis en Ar</b><small>CLAIR & DÉTAILLÉ</small></span></div>
+              <div class="art-spark spark-one">✳</div><div class="art-spark spark-two">✦</div>
             </div>
-            <div class="floating-tag tag-sourcing"><span class="tag-icon">⌕</span><span><b>1688</b><small>ACHAT ACCOMPAGNÉ</small></span></div>
-            <div class="floating-tag tag-ariary"><span class="ariary-icon">Ar</span><span><b>Devis en Ar</b><small>CLAIR & DÉTAILLÉ</small></span></div>
-            <div class="art-spark spark-one">✳</div><div class="art-spark spark-two">✦</div>
           </div>
         </div>
-        <div class="hero-bottom page-width">
-          <div class="hero-stat"><span class="stat-icon icon-platform">↗</span><span><small>{{ copy.statOne }}</small><b>{{ copy.statOneValue }}</b></span></div>
-          <div class="hero-stat"><span class="stat-icon icon-language">文</span><span><small>{{ copy.statTwo }}</small><b>{{ copy.statTwoValue }}</b></span></div>
-          <div class="hero-stat"><span class="stat-icon icon-tracking">◎</span><span><small>{{ copy.statThree }}</small><b>{{ copy.statThreeValue }}</b></span></div>
-          <div class="hero-note"><span class="note-star">✳</span>{{ copy.promise }}</div>
+
+        <div class="page-width">
+          <div class="hero-bottom">
+            <div class="hero-stat"><span class="stat-icon icon-platform" aria-hidden="true">↗</span><span><small>{{ copy.statOne }}</small><b>{{ copy.statOneValue }}</b></span></div>
+            <div class="hero-stat"><span class="stat-icon icon-language" aria-hidden="true">文</span><span><small>{{ copy.statTwo }}</small><b>{{ copy.statTwoValue }}</b></span></div>
+            <div class="hero-stat"><span class="stat-icon icon-tracking" aria-hidden="true">◎</span><span><small>{{ copy.statThree }}</small><b>{{ copy.statThreeValue }}</b></span></div>
+            <div v-if="rmbToMga" class="hero-stat"><span class="stat-icon icon-rate" aria-hidden="true">Ar</span><span><small>{{ locale === 'fr' ? 'Taux indicatif' : 'Taham-bola' }}</small><b>1 ¥ ≈ {{ formatMgaPrice(1) }} Ar</b></span></div>
+            <div class="hero-note"><span class="promise-check" aria-hidden="true">✓</span>{{ copy.promise }}</div>
+          </div>
         </div>
       </section>
 
       <section id="catalog" class="catalog-section section-space">
         <div class="page-width">
           <div class="section-heading catalog-heading">
-            <div><p class="section-kicker">{{ copy.sourcesLabel }}</p><h2>{{ copy.sourcesTitle }}</h2><p class="section-intro">{{ copy.sourceIntro }}</p></div>
-            <div class="catalog-tools"><div class="marketplace-search-panel">
-              <div class="marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'"><button type="button" :class="{ active: marketplace === '1688' }" @click="marketplace = '1688'; remoteProducts = null">1688</button><button type="button" :class="{ active: marketplace === 'taobao' }" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button></div>
-              <form class="search-box" @submit.prevent="searchMarketplace"><div v-if="searchMode === 'image'" class="desktop-image-upload"><span>▧</span><div><strong>{{ locale === 'fr' ? 'Ajoutez une image produit' : 'Ampidiro ny sarin’entana' }}</strong><small>{{ locale === 'fr' ? 'PNG ou JPEG · 4 Mo maximum' : 'PNG na JPEG · hatramin’ny 4 MB' }}</small></div><button type="button" @click="imageInput?.click()">{{ locale === 'fr' ? 'Choisir une image' : 'Misafidy sary' }}</button></div><textarea v-else v-model="search" :aria-label="copy.searchLabel" :placeholder="searchMode === 'link' ? (locale === 'fr' ? 'Collez le lien du produit ici…' : 'Apetaho eto ny rohin’ny vokatra…') : (locale === 'fr' ? 'Rechercher un produit…' : 'Hitady vokatra…')"></textarea>
-                <div class="search-mode-row" role="group" :aria-label="locale === 'fr' ? 'Type de recherche' : 'Karazana fikarohana'"><button type="button" :class="{ active: searchMode === 'keyword' }" @click="selectSearchMode('keyword')"><span>⌕</span>{{ locale === 'fr' ? 'Recherche' : 'Fikarohana' }}</button><button type="button" :class="{ active: searchMode === 'image' }" @click="selectSearchMode('image')"><span>▧</span>{{ locale === 'fr' ? 'Recherche image' : 'Fikarohana amin’ny sary' }}</button><button type="button" :class="{ active: searchMode === 'link' }" @click="selectSearchMode('link')"><span>↗</span>{{ locale === 'fr' ? 'Recherche par lien' : 'Fikarohana amin’ny rohy' }}</button></div>
-                <button class="search-submit" type="submit" :disabled="remoteBusy">{{ remoteBusy ? (locale === 'fr' ? 'Recherche…' : 'Mitady…') : (locale === 'fr' ? 'Rechercher' : 'Hitady') }}</button>
-              </form>
-            </div></div>
+            <div>
+              <p class="section-kicker">{{ copy.sourcesLabel }}</p>
+              <h2>{{ copy.sourcesTitle }}</h2>
+              <p class="section-intro">{{ copy.sourceIntro }}</p>
+            </div>
+            <div class="catalog-tools">
+              <div class="segmented marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
+                <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="marketplace = '1688'; remoteProducts = null">1688</button>
+                <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="marketplace = 'taobao'; remoteProducts = null">Taobao</button>
+              </div>
+              <a class="button button-small button-outline" href="#search"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Rechercher' : 'Hitady' }}</a>
+            </div>
           </div>
           <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" @change="searchByImage">
 
-          <p v-if="remoteError" class="catalog-footnote" role="status">{{ remoteError }}</p>
+          <p v-if="remoteError" class="catalog-alert" role="status"><span aria-hidden="true">!</span>{{ remoteError }}</p>
           <div v-if="remoteBusy || (pending && remoteProducts === null)" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ remoteBusy ? (locale === 'fr' ? 'Recherche sur la marketplace…' : 'Mitady ao amin’ny tsena…') : copy.loading }}</p></div>
           <div v-else-if="(error || catalog?.unavailable) && remoteProducts === null" class="catalog-state catalog-error" role="status"><span class="state-symbol">!</span><p>{{ copy.unavailable }}</p></div>
           <div v-else-if="products.length && !selectedRemoteProduct" class="product-grid">
@@ -303,15 +335,43 @@ useSeoMeta({
                 <span class="product-placeholder" aria-hidden="true">{{ ['✳', '◈', '⌂', '✦'][index % 4] }}</span><img v-if="product.remoteImage || product.image?.storageUrl" :src="product.remoteImage || product.image?.storageUrl" :alt="product.image?.altText || product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage">
                 <span class="product-platform">{{ sourceLabel(product.sourcePlatform) }}</span>
               </div>
-              <div class="product-info"><h3>{{ product.title }}</h3><p v-if="product.description">{{ product.description }}</p>
-                <div class="product-price"><span>{{ copy.priceFrom }}</span><div><b>¥{{ formatter.format(Number(product.priceCny)) }} <small>{{ copy.productCny }}</small></b><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</strong></div></div>
+              <div class="product-info">
+                <h3>{{ product.title }}</h3>
+                <p v-if="product.description">{{ product.description }}</p>
+                <div class="product-price">
+                  <span class="price-label">{{ copy.priceFrom }}</span>
+                  <b class="price-cny">¥{{ formatter.format(Number(product.priceCny)) }} <small>{{ copy.productCny }}</small></b>
+                  <strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</strong>
+                </div>
               </div>
             </article>
           </div>
-          <section v-if="selectedRemoteProduct" class="remote-product-detail" aria-live="polite"><button class="detail-close" @click="selectedRemoteProduct = null">×</button><div class="remote-detail-gallery"><div class="remote-detail-main"><span class="product-placeholder">◈</span><img v-if="selectedRemoteProduct.images?.[remoteImageIndex]" :src="selectedRemoteProduct.images[remoteImageIndex]" :alt="selectedRemoteProduct.title" @load="markImageLoaded" @error="hideBrokenImage"></div><div v-if="selectedRemoteProduct.images?.length > 1" class="remote-detail-thumbs"><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" :class="{ active: remoteImageIndex === index }" @click="remoteImageIndex = index"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div></div><div class="remote-detail-copy"><p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || 'Marketplace' }}</p><h3>{{ selectedRemoteProduct.title }}</h3><p v-if="selectedRemoteProduct.titleOriginal" class="original-title">{{ selectedRemoteProduct.titleOriginal }}</p><div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div><p v-if="remoteDetailBusy" role="status">{{ locale === 'fr' ? 'Chargement des détails complets…' : 'Eo am-pamakiana ny antsipiriany…' }}</p><p v-if="selectedRemoteProduct.description">{{ selectedRemoteProduct.description }}</p><div v-if="selectedRemoteProduct.attributes?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Caractéristiques' : 'Toetoetra' }}</h4><p v-for="attribute in selectedRemoteProduct.attributes" :key="attribute.name || attribute.original_name"><strong>{{ attribute.name || attribute.original_name }}</strong> {{ attribute.value || attribute.original_value }}</p></div><div v-if="selectedRemoteProduct.variants?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Variantes et stock' : 'Karazany sy tahiry' }}</h4><p v-for="variant in selectedRemoteProduct.variants" :key="variant.sku_id"><strong>{{ variantLabel(variant) }}</strong><span> · {{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock }}<span v-if="variant.price?.display_amount != null"> · ¥{{ formatter.format(variant.price.display_amount) }}</span></span></p></div><a v-if="selectedRemoteProduct.source_url" :href="selectedRemoteProduct.source_url" target="_blank" rel="noopener noreferrer">{{ locale === 'fr' ? 'Voir la page fournisseur' : 'Hijery ny pejin’ny mpamatsy' }} ↗</a></div></section>
+          <section v-if="selectedRemoteProduct" class="remote-product-detail" aria-live="polite">
+            <button class="detail-close" type="button" :aria-label="locale === 'fr' ? 'Fermer' : 'Hidy'" @click="selectedRemoteProduct = null">×</button>
+            <div class="remote-detail-gallery">
+              <div class="remote-detail-main"><span class="product-placeholder">◈</span><img v-if="selectedRemoteProduct.images?.[remoteImageIndex]" :src="selectedRemoteProduct.images[remoteImageIndex]" :alt="selectedRemoteProduct.title" @load="markImageLoaded" @error="hideBrokenImage"></div>
+              <div v-if="selectedRemoteProduct.images?.length > 1" class="remote-detail-thumbs"><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" type="button" :class="{ active: remoteImageIndex === index }" @click="remoteImageIndex = index"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div>
+            </div>
+            <div class="remote-detail-copy">
+              <p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || 'Marketplace' }}</p>
+              <h3>{{ selectedRemoteProduct.title }}</h3>
+              <p v-if="selectedRemoteProduct.titleOriginal" class="original-title">{{ selectedRemoteProduct.titleOriginal }}</p>
+              <div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div>
+              <p v-if="remoteDetailBusy" role="status">{{ locale === 'fr' ? 'Chargement des détails complets…' : 'Eo am-pamakiana ny antsipiriany…' }}</p>
+              <p v-if="selectedRemoteProduct.description">{{ selectedRemoteProduct.description }}</p>
+              <div v-if="selectedRemoteProduct.attributes?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Caractéristiques' : 'Toetoetra' }}</h4><p v-for="attribute in selectedRemoteProduct.attributes" :key="attribute.name || attribute.original_name"><strong>{{ attribute.name || attribute.original_name }}</strong> {{ attribute.value || attribute.original_value }}</p></div>
+              <div v-if="selectedRemoteProduct.variants?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Variantes et stock' : 'Karazany sy tahiry' }}</h4><p v-for="variant in selectedRemoteProduct.variants" :key="variant.sku_id"><strong>{{ variantLabel(variant) }}</strong><span> · {{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock }}<span v-if="variant.price?.display_amount != null"> · ¥{{ formatter.format(variant.price.display_amount) }}</span></span></p></div>
+              <a v-if="selectedRemoteProduct.source_url" :href="selectedRemoteProduct.source_url" target="_blank" rel="noopener noreferrer">{{ locale === 'fr' ? 'Voir la page fournisseur' : 'Hijery ny pejin’ny mpamatsy' }} ↗</a>
+            </div>
+          </section>
           <div v-if="!remoteBusy && !pending && !products.length && remoteProducts === null && !error && !catalog?.unavailable" class="catalog-empty">
             <div class="empty-illustration" aria-hidden="true"><span class="empty-sun"></span><span class="empty-box"><i></i><b></b></span><span class="empty-star">✳</span></div>
-            <div class="empty-copy"><p class="section-kicker">{{ productCount }} {{ locale === 'fr' ? 'produit disponible' : 'vokatra azo jerena' }}</p><h3>{{ copy.emptyTitle }}</h3><p>{{ copy.emptyText }}</p><a class="text-link" href="#contact">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a></div>
+            <div class="empty-copy">
+              <p class="section-kicker">{{ productCount }} {{ locale === 'fr' ? 'produit disponible' : 'vokatra azo jerena' }}</p>
+              <h3>{{ copy.emptyTitle }}</h3>
+              <p>{{ copy.emptyText }}</p>
+              <a class="button button-small button-primary" href="#search"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Rechercher sur 1688 ou Taobao' : 'Hitady ao amin’ny 1688 na Taobao' }}</a>
+            </div>
           </div>
           <p class="catalog-footnote"><span aria-hidden="true">ⓘ</span>{{ copy.catalogNote }}</p>
         </div>
@@ -320,30 +380,58 @@ useSeoMeta({
       <section id="how-it-works" class="steps-section section-space">
         <div class="page-width">
           <div class="center-heading"><p class="section-kicker">{{ copy.howEyebrow }}</p><h2>{{ copy.howTitle }}</h2><p class="section-intro">{{ copy.howIntro }}</p></div>
-          <div class="steps-grid">
-            <article class="step-card"><span class="step-number">01</span><div class="step-illustration step-search" aria-hidden="true"><span class="search-lens"></span><i class="sparkle">✳</i><i class="tiny-dot"></i></div><h3>{{ copy.stepOneTitle }}</h3><p>{{ copy.stepOneText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
-            <article class="step-card"><span class="step-number">02</span><div class="step-illustration step-quote" aria-hidden="true"><span class="quote-sheet"><i></i><i></i><b>Ar</b></span><i class="quote-check">✓</i></div><h3>{{ copy.stepTwoTitle }}</h3><p>{{ copy.stepTwoText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
-            <article class="step-card"><span class="step-number">03</span><div class="step-illustration step-delivery" aria-hidden="true"><span class="delivery-box"><i></i></span><span class="delivery-route"></span><i class="delivery-star">✦</i></div><h3>{{ copy.stepThreeTitle }}</h3><p>{{ copy.stepThreeText }}</p><span class="step-arrow" aria-hidden="true">↗</span></article>
-          </div>
+          <ol class="steps-grid">
+            <li class="step-card"><span class="step-number">01</span><div class="step-illustration step-search" aria-hidden="true"><span class="search-lens"></span><i class="sparkle">✳</i><i class="tiny-dot"></i></div><h3>{{ copy.stepOneTitle }}</h3><p>{{ copy.stepOneText }}</p></li>
+            <li class="step-card"><span class="step-number">02</span><div class="step-illustration step-quote" aria-hidden="true"><span class="quote-sheet"><i></i><i></i><b>Ar</b></span><i class="quote-check">✓</i></div><h3>{{ copy.stepTwoTitle }}</h3><p>{{ copy.stepTwoText }}</p></li>
+            <li class="step-card"><span class="step-number">03</span><div class="step-illustration step-delivery" aria-hidden="true"><span class="delivery-box"><i></i></span><span class="delivery-route"></span><i class="delivery-star">✦</i></div><h3>{{ copy.stepThreeTitle }}</h3><p>{{ copy.stepThreeText }}</p></li>
+          </ol>
         </div>
       </section>
 
       <section id="why-us" class="trust-section section-space">
         <div class="page-width trust-layout">
-          <div class="trust-heading"><p class="section-kicker">{{ copy.trustEyebrow }}</p><h2>{{ copy.trustTitle }}</h2><div class="trust-stamp"><span>✳</span><small>MADA<br>TAOBAO</small></div></div>
+          <div class="trust-heading">
+            <p class="section-kicker">{{ copy.trustEyebrow }}</p>
+            <h2>{{ copy.trustTitle }}</h2>
+            <p class="section-intro">{{ copy.howIntro }}</p>
+            <div class="trust-stamp" aria-hidden="true"><span>✳</span><small>MADA<br>TAOBAO</small></div>
+          </div>
           <div class="trust-list">
-            <article class="trust-row"><span class="trust-icon trust-ariary">Ar</span><div><h3>{{ copy.trustOne }}</h3><p>{{ copy.trustOneText }}</p></div><span class="trust-check">✓</span></article>
-            <article class="trust-row"><span class="trust-icon trust-warehouse">⌂</span><div><h3>{{ copy.trustTwo }}</h3><p>{{ copy.trustTwoText }}</p></div><span class="trust-check">✓</span></article>
-            <article class="trust-row"><span class="trust-icon trust-route">↗</span><div><h3>{{ copy.trustThree }}</h3><p>{{ copy.trustThreeText }}</p></div><span class="trust-check">✓</span></article>
+            <article class="trust-row"><span class="trust-icon trust-ariary" aria-hidden="true">Ar</span><div><h3>{{ copy.trustOne }}</h3><p>{{ copy.trustOneText }}</p></div><span class="trust-check" aria-hidden="true">✓</span></article>
+            <article class="trust-row"><span class="trust-icon trust-warehouse" aria-hidden="true">⌂</span><div><h3>{{ copy.trustTwo }}</h3><p>{{ copy.trustTwoText }}</p></div><span class="trust-check" aria-hidden="true">✓</span></article>
+            <article class="trust-row"><span class="trust-icon trust-route" aria-hidden="true">↗</span><div><h3>{{ copy.trustThree }}</h3><p>{{ copy.trustThreeText }}</p></div><span class="trust-check" aria-hidden="true">✓</span></article>
           </div>
         </div>
       </section>
 
       <section id="contact" class="contact-section page-width">
-        <div class="contact-card"><div class="contact-decoration" aria-hidden="true">✳</div><div><p class="section-kicker">MadaTaobao</p><h2>{{ copy.ctaTitle }}</h2><p>{{ copy.ctaText }}</p></div><a class="button button-light" href="#catalog">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a></div>
+        <div class="contact-card">
+          <div class="contact-decoration" aria-hidden="true">✳</div>
+          <div class="contact-copy"><p class="section-kicker">MadaTaobao</p><h2>{{ copy.ctaTitle.replace(' ?', ' ?') }}</h2><p>{{ copy.ctaText }}</p></div>
+          <div class="contact-actions">
+            <a class="button button-light" href="#search">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a>
+            <a class="button button-ghost-light" href="#how-it-works">{{ copy.secondaryCta }}</a>
+          </div>
+        </div>
       </section>
     </main>
 
-    <footer class="site-footer"><div class="page-width footer-inner"><NuxtLink class="brand footer-brand" to="/"><span class="brand-mark"><span></span><span></span><span></span></span><span class="brand-word">mada<span>taobao</span></span></NuxtLink><p>{{ copy.footerLine }}</p><small>© {{ new Date().getFullYear() }} MadaTaobao · {{ copy.footerServices }}</small></div></footer>
+    <footer class="site-footer">
+      <div class="page-width footer-inner">
+        <div class="footer-brand-block">
+          <NuxtLink class="brand footer-brand" to="/"><span class="brand-mark"><span></span><span></span><span></span></span><span class="brand-word">mada<span>taobao</span></span></NuxtLink>
+          <p>{{ copy.footerLine }}</p>
+        </div>
+        <nav class="footer-links" :aria-label="locale === 'fr' ? 'Liens du pied de page' : 'Rohy ambany'">
+          <a href="#catalog">{{ copy.navCatalog }}</a>
+          <a href="#how-it-works">{{ copy.navHow }}</a>
+          <a href="#why-us">{{ copy.navWhy }}</a>
+        </nav>
+        <ul class="footer-services">
+          <li v-for="service in copy.footerServices.split(' · ')" :key="service"><span aria-hidden="true">✓</span>{{ service }}</li>
+        </ul>
+      </div>
+      <div class="page-width footer-bottom"><small>© {{ new Date().getFullYear() }} MadaTaobao</small><small>Taobao · 1688 → Madagascar</small></div>
+    </footer>
   </div>
 </template>

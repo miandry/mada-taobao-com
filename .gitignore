@@ -13,3 +13,4 @@ coverage/
 .claude/
 .windsurf/
 *.tsbuildinfo
+.design-backup/
