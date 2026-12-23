@@ -24,7 +24,50 @@ const dragActive = ref(false);
 const remoteProducts = computed<Array<Product & { remoteImage?: string }> | null>(() => searchState.items.value === null ? null : searchState.items.value.map(mapSearchItem));
 const selectedRemoteProduct = ref<any>(null);
 const remoteDetailBusy = ref(false);
+const cart = useCart();
+const cartToast = ref('');
+const remoteVariantIndex = ref(0);
+const remoteQuantity = ref(1);
+const remoteVariants = computed<any[]>(() => (selectedRemoteProduct.value?.variants || []).filter((variant: any) => variant?.sku_id));
+const remoteVariant = computed(() => remoteVariants.value[remoteVariantIndex.value]);
+const remoteMinQuantity = computed(() => Math.max(1, Math.min(999, Number(selectedRemoteProduct.value?.min_order_quantity) || 1)));
+const remoteUnitPrice = computed(() => remoteVariant.value?.price?.promotion_amount ?? remoteVariant.value?.price?.display_amount ?? selectedRemoteProduct.value?.priceCny);
+let cartToastTimer: ReturnType<typeof setTimeout> | undefined;
+function showCartToast(message: string) {
+  cartToast.value = message;
+  clearTimeout(cartToastTimer);
+  cartToastTimer = setTimeout(() => { cartToast.value = ''; }, 3000);
+}
+function addRemoteToCart() {
+  const product = selectedRemoteProduct.value;
+  if (!product?.id) return;
+  const variant = remoteVariant.value;
+  const ok = cart.add({
+    platform: product.channel === '1688' || product.sourcePlatform === 'ALIBABA_1688' ? '1688' : 'taobao',
+    externalProductId: String(product.id),
+    skuId: variant?.sku_id ? String(variant.sku_id) : undefined,
+    skuLabel: variant ? variantLabel(variant) : undefined,
+    title: product.title,
+    image: (variant?.image && proxyProductImage(variant.image)) || product.images?.[0],
+    unitPriceCny: remoteUnitPrice.value,
+    quantity: remoteQuantity.value,
+    minOrder: remoteMinQuantity.value > 1 ? remoteMinQuantity.value : undefined,
+    sourceUrl: product.source_url,
+  });
+  showCartToast(ok
+    ? (locale.value === 'fr' ? `Ajouté au panier (${remoteQuantity.value})` : `Tafiditra ao anaty harona (${remoteQuantity.value})`)
+    : (locale.value === 'fr' ? 'Impossible d’ajouter : prix indisponible ou panier plein (50 articles maximum).' : 'Tsy azo ampidirina: tsy misy vidiny na feno ny harona (50 entana farafahabetsany).'));
+}
+watch(() => selectedRemoteProduct.value?.id, () => { remoteQuantity.value = remoteMinQuantity.value; });
+watch(remoteVariants, (variants) => { remoteVariantIndex.value = Math.max(0, variants.findIndex((variant: any) => variant.stock !== 0)); });
+watch(remoteMinQuantity, (min) => { if (remoteQuantity.value < min) remoteQuantity.value = min; });
 const remoteImageIndex = ref(0);
+const remoteVideoIndex = ref<number | null>(null);
+const remoteVideoFailed = ref(false);
+const remoteVideo = computed(() => remoteVideoIndex.value === null ? null : selectedRemoteProduct.value?.videoUrls?.[remoteVideoIndex.value] ?? null);
+function showRemoteVideo(index: number) { remoteVideoIndex.value = index; remoteVideoFailed.value = false; }
+function showRemoteImage(index: number) { remoteVideoIndex.value = null; remoteImageIndex.value = index; }
+watch(selectedRemoteProduct, (product, previous) => { if (!product || product.id !== previous?.id) remoteVideoIndex.value = null; });
 const catalogQuery = computed(() => ({ locale: locale.value, search: (searchMode.value === 'keyword' && search.value.trim()) || undefined }));
 const { data: catalog, pending, error } = await useFetch<CatalogResponse>('/api/catalog', {
   query: catalogQuery,
@@ -159,7 +202,7 @@ function mapDetail(item: any, fallback?: Partial<Product>) {
     description: (typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
     priceCny: Number(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? fallback?.priceCny ?? 0),
     images: [...new Set(images.map(proxyProductImage).filter(Boolean))],
-    titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url,
+    titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url, videoUrls: productVideoUrls(item.videos),
     variants: Array.isArray(item.variants) ? item.variants : [], attributes: Array.isArray(item.attributes) ? item.attributes : [],
   };
 }
@@ -237,6 +280,57 @@ async function openRemoteProduct(product: Product & { remoteImage?: string }) {
   } finally { remoteDetailBusy.value = false; }
 }
 
+const shop = ref<{ sellerId: string; name: string; items: Array<Product & { remoteImage?: string }>; total: number; busy: boolean; moreBusy: boolean; moreError: string; page: number; hasNext: boolean; error: string; sort: '' | 'PRICE_ASC' | 'PRICE_DESC' } | null>(null);
+const shopPrice = (product: any) => Number(String(product.priceCny).replace(/\s/g, '').replace(',', '.')) || 0;
+
+const canOpenShop = computed(() => selectedRemoteProduct.value?.channel === '1688' && Boolean(selectedRemoteProduct.value?.seller?.id));
+
+async function loadShop(more = false) {
+  const current = shop.value;
+  if (!current || current.moreBusy) return;
+  const page = more ? current.page + 1 : 1;
+  if (more) current.moreBusy = true; else current.busy = true;
+  current.error = '';
+  current.moreError = '';
+  try {
+    const result = await $fetch<{ items?: any[]; total?: number; has_next?: boolean }>('/api/products/shop-items', { method: 'POST', body: { channel: '1688', seller_id: current.sellerId, sort: current.sort || undefined, page, language: locale.value } });
+    const items = (result.items ?? []).map(mapSearchItem);
+    const seen = new Set(more ? current.items.map((item) => item.id) : []);
+    let merged = more ? [...current.items, ...items.filter((item) => !seen.has(item.id))] : items;
+    if (more && current.sort) merged = [...merged].sort((a, b) => (shopPrice(a) - shopPrice(b)) * (current.sort === 'PRICE_ASC' ? 1 : -1));
+    current.items = merged;
+    current.page = page;
+    current.total = result.total ?? current.items.length;
+    current.hasNext = page < 10 && items.length > 0 && (result.has_next ?? current.items.length < current.total);
+  } catch {
+    if (more) { current.moreError = locale.value === 'fr' ? 'Impossible de charger plus de produits. Réessayez.' : 'Tsy voaray ny vokatra fanampiny. Andramo indray.'; return; }
+    current.items = [];
+    current.error = locale.value === 'fr' ? 'Les produits de la boutique ne sont pas disponibles pour le moment.' : 'Tsy azo jerena aloha ny vokatry ny fivarotana.';
+  } finally { current.busy = false; current.moreBusy = false; }
+}
+
+async function openShop() {
+  const seller = selectedRemoteProduct.value?.seller;
+  if (!seller?.id) return;
+  if (shop.value?.sellerId !== String(seller.id)) {
+    shop.value = { sellerId: String(seller.id), name: seller.name || '', items: [], total: 0, busy: false, moreBusy: false, moreError: '', page: 1, hasNext: false, error: '', sort: '' };
+    void loadShop();
+  }
+  await nextTick();
+  document.getElementById('shop-items')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function setShopSort(value: '' | 'PRICE_ASC' | 'PRICE_DESC') {
+  if (!shop.value || shop.value.sort === value) return;
+  shop.value.sort = value;
+  void loadShop();
+}
+
+function openShopProduct(product: Product & { remoteImage?: string }) {
+  void openRemoteProduct(product);
+  document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+}
+
 function hideBrokenImage(event: Event) {
   const image = event.target as HTMLImageElement;
   image.style.display = 'none';
@@ -252,6 +346,7 @@ function variantLabel(variant: any) {
 }
 
 onMounted(async () => {
+  cart.load();
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
   await searchState.restoreFromQuery();
@@ -283,6 +378,7 @@ useSeoMeta({
             <button type="button" :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
             <button type="button" :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
           </div>
+          <NuxtLink class="cart-link" to="/panier" :aria-label="locale === 'fr' ? `Panier, ${cart.count.value} article(s)` : `Harona, entana ${cart.count.value}`"><span aria-hidden="true">🛒</span><span class="cart-link-label">{{ locale === 'fr' ? 'Panier' : 'Harona' }}</span><b v-if="cart.count.value" class="cart-badge">{{ cart.count.value > 99 ? '99+' : cart.count.value }}</b></NuxtLink>
           <a class="button button-small button-primary" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
         </div>
       </div>
@@ -437,20 +533,49 @@ useSeoMeta({
           <section v-if="selectedRemoteProduct" class="remote-product-detail" aria-live="polite">
             <button class="detail-close" type="button" :aria-label="locale === 'fr' ? 'Fermer' : 'Hidy'" @click="selectedRemoteProduct = null">×</button>
             <div class="remote-detail-gallery">
-              <div class="remote-detail-main"><span class="product-placeholder">◈</span><img v-if="selectedRemoteProduct.images?.[remoteImageIndex]" :src="selectedRemoteProduct.images[remoteImageIndex]" :alt="selectedRemoteProduct.title" @load="markImageLoaded" @error="hideBrokenImage"></div>
-              <div v-if="selectedRemoteProduct.images?.length > 1" class="remote-detail-thumbs"><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" type="button" :class="{ active: remoteImageIndex === index }" @click="remoteImageIndex = index"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div>
+              <div class="remote-detail-main"><span class="product-placeholder">◈</span><video v-if="remoteVideo" :key="remoteVideo" class="detail-video" :src="remoteVideo" :poster="selectedRemoteProduct.images?.[0]" controls playsinline preload="none" @error="remoteVideoFailed = true"></video><p v-if="remoteVideo && remoteVideoFailed" class="video-error" role="alert">{{ locale === 'fr' ? 'La vidéo ne peut pas être lue.' : 'Tsy mety alefa ny horonantsary.' }}</p><img v-else-if="selectedRemoteProduct.images?.[remoteImageIndex]" :src="selectedRemoteProduct.images[remoteImageIndex]" :alt="selectedRemoteProduct.title" @load="markImageLoaded" @error="hideBrokenImage"></div>
+              <button v-if="!remoteVideo && selectedRemoteProduct.videoUrls?.length" type="button" class="video-badge" @click="showRemoteVideo(0)"><span aria-hidden="true">▶</span>{{ locale === 'fr' ? 'Vidéo' : 'Horonantsary' }}</button>
+              <div v-if="selectedRemoteProduct.images?.length > 1 || selectedRemoteProduct.videoUrls?.length" class="remote-detail-thumbs"><button v-for="(video, index) in selectedRemoteProduct.videoUrls || []" :key="video" type="button" class="video-thumb" :class="{ active: remoteVideoIndex === index }" :aria-label="locale === 'fr' ? 'Voir la vidéo' : 'Hijery ny horonantsary'" @click="showRemoteVideo(index)"><img v-if="selectedRemoteProduct.images?.[0]" :src="selectedRemoteProduct.images[0]" alt="" @error="hideBrokenImage"><span aria-hidden="true">▶</span></button><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" type="button" :class="{ active: remoteVideoIndex === null && remoteImageIndex === index }" @click="showRemoteImage(index)"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div>
             </div>
             <div class="remote-detail-copy">
               <p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || 'Marketplace' }}</p>
               <h3>{{ selectedRemoteProduct.title }}</h3>
               <p v-if="selectedRemoteProduct.titleOriginal" class="original-title">{{ selectedRemoteProduct.titleOriginal }}</p>
               <div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div>
+              <div class="buy-box">
+                <div v-if="remoteVariants.length" class="buy-variants"><p class="buy-label">{{ locale === 'fr' ? 'Variante' : 'Karazany' }} <span>{{ remoteVariants.length }}</span></p><div class="buy-variant-list" role="radiogroup" :aria-label="locale === 'fr' ? 'Choisir une variante' : 'Hifidy karazany'"><button v-for="(variant, index) in remoteVariants" :key="variant.sku_id" type="button" role="radio" :aria-checked="remoteVariantIndex === index" :class="{ active: remoteVariantIndex === index }" :disabled="variant.stock === 0" @click="remoteVariantIndex = index"><img v-if="variant.image" :src="proxyProductImage(variant.image)" alt="" @error="hideBrokenImage"><span>{{ variantLabel(variant) }}</span><small><template v-if="variant.price?.display_amount != null">¥{{ formatter.format(variant.price.display_amount) }} · </template>{{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock ?? '—' }}</small></button></div></div>
+                <div class="buy-row">
+                  <div class="buy-quantity"><p class="buy-label">{{ locale === 'fr' ? 'Quantité' : 'Isa' }}<small v-if="remoteMinQuantity > 1"> · {{ locale === 'fr' ? 'minimum' : 'farafahakeliny' }} {{ remoteMinQuantity }}</small></p><div class="stepper"><button type="button" :disabled="remoteQuantity <= remoteMinQuantity" :aria-label="locale === 'fr' ? 'Diminuer' : 'Ahena'" @click="remoteQuantity = Math.max(remoteMinQuantity, remoteQuantity - 1)">−</button><input v-model.number="remoteQuantity" type="number" inputmode="numeric" :min="remoteMinQuantity" max="999" :aria-label="locale === 'fr' ? 'Quantité' : 'Isa'" @change="remoteQuantity = Math.min(999, Math.max(remoteMinQuantity, Math.trunc(Number(remoteQuantity)) || remoteMinQuantity))"><button type="button" :disabled="remoteQuantity >= 999" :aria-label="locale === 'fr' ? 'Augmenter' : 'Ampitomboina'" @click="remoteQuantity = Math.min(999, remoteQuantity + 1)">+</button></div></div>
+                  <button type="button" class="button button-primary add-cart-button" :disabled="remoteDetailBusy || remoteVariant?.stock === 0" @click="addRemoteToCart"><span aria-hidden="true">🛒</span>{{ locale === 'fr' ? 'Ajouter au panier' : 'Ampidiro ao anaty harona' }}</button>
+                </div>
+                <p class="buy-total">{{ locale === 'fr' ? 'Total indicatif' : 'Totaliny tombana' }} : <strong>¥{{ formatter.format(Number(centsToString((toCents(remoteUnitPrice) ?? 0) * remoteQuantity))) }}</strong><span v-if="rmbToMga"> · ≈ {{ formatMgaPrice(centsToString((toCents(remoteUnitPrice) ?? 0) * remoteQuantity)) }} Ar</span></p>
+              </div>
               <p v-if="remoteDetailBusy" role="status">{{ locale === 'fr' ? 'Chargement des détails complets…' : 'Eo am-pamakiana ny antsipiriany…' }}</p>
               <p v-if="selectedRemoteProduct.description">{{ selectedRemoteProduct.description }}</p>
               <div v-if="selectedRemoteProduct.attributes?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Caractéristiques' : 'Toetoetra' }}</h4><p v-for="attribute in selectedRemoteProduct.attributes" :key="attribute.name || attribute.original_name"><strong>{{ attribute.name || attribute.original_name }}</strong> {{ attribute.value || attribute.original_value }}</p></div>
               <div v-if="selectedRemoteProduct.variants?.length" class="remote-attributes"><h4>{{ locale === 'fr' ? 'Variantes et stock' : 'Karazany sy tahiry' }}</h4><p v-for="variant in selectedRemoteProduct.variants" :key="variant.sku_id"><strong>{{ variantLabel(variant) }}</strong><span> · {{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock }}<span v-if="variant.price?.display_amount != null"> · ¥{{ formatter.format(variant.price.display_amount) }}</span></span></p></div>
-              <a v-if="selectedRemoteProduct.source_url" :href="selectedRemoteProduct.source_url" target="_blank" rel="noopener noreferrer">{{ locale === 'fr' ? 'Voir la page fournisseur' : 'Hijery ny pejin’ny mpamatsy' }} ↗</a>
+              <div class="remote-detail-links"><a v-if="selectedRemoteProduct.source_url" :href="selectedRemoteProduct.source_url" target="_blank" rel="noopener noreferrer">{{ locale === 'fr' ? 'Voir la page fournisseur' : 'Hijery ny pejin’ny mpamatsy' }} ↗</a><button v-if="canOpenShop" type="button" class="button button-outline button-small shop-items-button" @click="openShop">{{ locale === 'fr' ? 'Voir les produits de la boutique' : 'Hijery ny vokatra rehetra ao amin’ny fivarotana' }}</button></div>
             </div>
+            <section v-if="shop && canOpenShop && shop.sellerId === String(selectedRemoteProduct.seller?.id)" id="shop-items" class="shop-items" aria-live="polite">
+              <div class="shop-items-head">
+                <div><p class="section-kicker">{{ locale === 'fr' ? 'Boutique 1688' : 'Fivarotana 1688' }}</p><h3>{{ shop.name || (locale === 'fr' ? 'Produits de la boutique' : 'Vokatry ny fivarotana') }}</h3><p v-if="!shop.busy && !shop.error">{{ locale === 'fr' ? `${shop.total} produit${shop.total > 1 ? 's' : ''} dans cette boutique` : `Vokatra ${shop.total} ao amin’ny fivarotana` }}</p></div>
+                <div class="segmented sort-switch" role="group" :aria-label="locale === 'fr' ? 'Trier' : 'Filaharana'"><button v-for="option in [{ value: '', fr: 'Pertinence', mg: 'Mifanaraka' }, { value: 'PRICE_ASC', fr: 'Prix ↑', mg: 'Vidiny ↑' }, { value: 'PRICE_DESC', fr: 'Prix ↓', mg: 'Vidiny ↓' }]" :key="option.value" type="button" :class="{ active: shop.sort === option.value }" :aria-pressed="shop.sort === option.value" :disabled="shop.busy" @click="setShopSort(option.value as any)">{{ locale === 'fr' ? option.fr : option.mg }}</button></div>
+              </div>
+              <div v-if="shop.busy" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ locale === 'fr' ? 'Chargement des produits de la boutique…' : 'Eo am-pamakiana ny vokatry ny fivarotana…' }}</p></div>
+              <div v-else-if="shop.error" class="catalog-state catalog-error" role="alert"><span class="state-symbol">!</span><p>{{ shop.error }}</p><button type="button" class="button button-text" @click="loadShop()">{{ locale === 'fr' ? 'Réessayer' : 'Andramo indray' }}</button></div>
+              <div v-else-if="shop.items.length" class="product-grid shop-grid">
+                <article v-for="(product, index) in shop.items" :key="product.id" class="product-card product-card-clickable" tabindex="0" role="button" @click="openShopProduct(product)" @keydown.enter="openShopProduct(product)">
+                  <div class="product-image" :class="`tone-${index % 4}`"><span class="product-placeholder" aria-hidden="true">{{ ['✳', '◈', '⌂', '✦'][index % 4] }}</span><img v-if="product.remoteImage" :src="product.remoteImage" :alt="product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage"></div>
+                  <div class="product-info"><h3>{{ product.title }}</h3><div class="product-price"><span class="price-label">{{ copy.priceFrom }}</span><b class="price-cny">¥{{ formatter.format(Number(product.priceCny)) }} <small>{{ copy.productCny }}</small></b><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</strong></div></div>
+                </article>
+              </div>
+              <p v-else class="catalog-empty">{{ locale === 'fr' ? 'Aucun produit trouvé dans cette boutique.' : 'Tsy misy vokatra hita ao amin’ity fivarotana ity.' }}</p>
+              <div v-if="!shop.busy && !shop.error && shop.items.length && (shop.hasNext || shop.total > 20)" class="shop-more">
+                <p v-if="shop.moreError" class="shop-more-error" role="alert">{{ shop.moreError }}</p>
+                <button v-if="shop.hasNext" type="button" class="button button-outline" :disabled="shop.moreBusy" @click="loadShop(true)"><span v-if="shop.moreBusy" class="loading-orbit shop-more-spinner" aria-hidden="true"></span>{{ shop.moreBusy ? (locale === 'fr' ? 'Chargement…' : 'Eo am-pamakiana…') : (locale === 'fr' ? 'Charger plus de produits' : 'Hampiseho vokatra hafa') }}</button>
+                <p class="shop-more-count">{{ locale === 'fr' ? `${shop.items.length} produits affichés sur ${shop.total}` : `Vokatra ${shop.items.length} voaseho amin’ny ${shop.total}` }}</p>
+              </div>
+            </section>
           </section>
           <div v-if="!remoteBusy && !pending && !products.length && remoteProducts === null && !error && !catalog?.unavailable" class="catalog-empty">
             <div class="empty-illustration" aria-hidden="true"><span class="empty-sun"></span><span class="empty-box"><i></i><b></b></span><span class="empty-star">✳</span></div>
@@ -504,6 +629,7 @@ useSeoMeta({
       </section>
     </main>
 
+    <p v-if="cartToast" class="cart-toast" role="status" aria-live="polite">{{ cartToast }} <NuxtLink to="/panier">{{ locale === 'fr' ? 'Voir le panier' : 'Hijery ny harona' }} →</NuxtLink></p>
     <footer class="site-footer">
       <div class="page-width footer-inner">
         <div class="footer-brand-block">
