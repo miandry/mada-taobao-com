@@ -6,6 +6,7 @@ export default defineNuxtConfig({
     apiBaseUrl: process.env.NUXT_API_BASE_URL ?? 'http://localhost:3000/api/v1',
     hioBuyApiKey: process.env.HIOBUY_API_KEY ?? '',
     hioBuyApiBaseUrl: 'https://api.hiobuy.com',
+    captureSecret: process.env.NUXT_CAPTURE_SECRET ?? '',
   },
   app: {
     head: {

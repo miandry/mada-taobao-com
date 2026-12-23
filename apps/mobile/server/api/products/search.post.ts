@@ -6,6 +6,7 @@ function price(value: unknown) {
   return value !== '' && value != null && Number.isFinite(amount) && amount >= 0 && amount <= 1_000_000 ? amount : undefined;
 }
 
+const CAPTURE_LIMIT = 5;
 const recentCalls = new Map<string, number[]>();
 
 export default defineEventHandler(async (event) => {
@@ -32,9 +33,28 @@ export default defineEventHandler(async (event) => {
   if (priceStart !== undefined) payload.price_start = priceStart;
   if (priceEnd !== undefined) payload.price_end = priceEnd;
   try {
-    return await $fetch(`${config.hioBuyApiBaseUrl}/v1/products/search`, { method: 'POST', headers: { Authorization: `Bearer ${config.hioBuyApiKey}` }, body: payload, timeout: 20_000, retry: 0 });
+    const result: any = await $fetch(`${config.hioBuyApiBaseUrl}/v1/products/search`, { method: 'POST', headers: { Authorization: `Bearer ${config.hioBuyApiKey}` }, body: payload, timeout: 20_000, retry: 0 });
+    if (page === 1) captureSearch(config, channel, keyword, result);
+    return result;
   } catch (error: any) {
     const status = Number(error?.statusCode ?? error?.response?.status) || 502;
     throw createError({ statusCode: status >= 400 && status < 500 ? status : 502, statusMessage: status === 401 || status === 403 ? 'HioBuy rejected the server API key or this marketplace is not enabled.' : 'HioBuy search is temporarily unavailable. Please try again.' });
   }
 });
+
+function captureSearch(config: any, channel: string, keyword: string, result: any) {
+  if (!config.captureSecret) return;
+  try {
+    const list = result?.items ?? result?.data?.items ?? [];
+    if (!Array.isArray(list)) return;
+    const norm = (v: any) => (typeof v === 'string' && v ? (v.startsWith('//') ? `https:${v}` : v.startsWith('http://') ? `https://${v.slice(7)}` : v) : '');
+    const items = list.slice(0, CAPTURE_LIMIT).map((item: any) => {
+      const title = item.title?.original || item.title?.translated || (typeof item.title === 'string' ? item.title : '');
+      const amount = item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? item.price?.amount ?? 0;
+      const imgs = [item.image, item.image_url, ...(Array.isArray(item.images) ? item.images.map((i: any) => typeof i === 'string' ? i : i?.url) : [])].map(norm).filter(Boolean);
+      return { externalProductId: String(item.source_product_id || item.id || item.product_id || ''), title, priceCny: Number(amount) || 0, imageUrls: [...new Set(imgs)].slice(0, 8), sourceUrl: item.source_url || '' };
+    }).filter((i: any) => i.externalProductId && i.title && i.sourceUrl && i.imageUrls.length);
+    if (!items.length) return;
+    void $fetch(`${config.apiBaseUrl}/search-captures`, { method: 'POST', headers: { 'x-capture-secret': config.captureSecret }, body: { keyword, platform: channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO', items }, timeout: 5000, retry: 0 }).catch(() => {});
+  } catch { /* never break search */ }
+}
