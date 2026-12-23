@@ -9,7 +9,7 @@ const statusKeys: Partial<Record<number, MessageKey>> = {
 const codeKeys: Record<string, MessageKey> = {
   AUTH_INVALID_CREDENTIALS: 'invalidCredentials', AUTH_ACCOUNT_UNVERIFIED: 'accountInactive',
   AUTH_UNAUTHORIZED: 'unauthorized', AUTH_FORBIDDEN: 'forbidden', AUTH_INVALID_TOKEN: 'tokenInvalid',
-  AUTH_GOOGLE_NOT_CONFIGURED: 'googleNotConfigured', AUTH_GOOGLE_STATE_INVALID: 'googleStateInvalid',
+  AUTH_GOOGLE_NOT_CONFIGURED: 'googleNotConfigured', AUTH_FACEBOOK_NOT_CONFIGURED: 'facebookNotConfigured', AUTH_FACEBOOK_SIGNED_REQUEST_INVALID: 'badRequest', AUTH_GOOGLE_STATE_INVALID: 'googleStateInvalid',
   PRODUCT_NOT_FOUND: 'productNotFound', SUPPLIER_NOT_FOUND: 'supplierNotFound',
   PRODUCT_IMPORT_NOT_FOUND: 'productImportNotFound', PRODUCT_SOURCE_INVALID: 'invalidProductSource',
   PRODUCT_PROVIDER_UNAVAILABLE: 'productProviderUnavailable',

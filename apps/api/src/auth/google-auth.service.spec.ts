@@ -30,7 +30,7 @@ function setup(options: { claims?: Partial<GoogleClaims>; config?: Record<string
   // Google's token endpoint and JWKS check are replaced: no network in unit tests.
   const exchangeCode = vi.spyOn(service as unknown as { exchangeCode: () => Promise<string> }, 'exchangeCode').mockResolvedValue('id-token');
   const verifyIdToken = vi.spyOn(service as unknown as { verifyIdToken: () => Promise<GoogleClaims> }, 'verifyIdToken').mockResolvedValue(claims);
-  const pending = { id: 'state-1', client: 'MOBILE', codeVerifier: 'verifier-1', nonce: 'nonce-1', usedAt: null, expiresAt: new Date(Date.now() + 60_000) };
+  const pending = { id: 'state-1', provider: 'GOOGLE', client: 'MOBILE', codeVerifier: 'verifier-1', nonce: 'nonce-1', usedAt: null, expiresAt: new Date(Date.now() + 60_000) };
   prisma.oAuthLoginState.findUnique.mockResolvedValue(pending);
   return { service, prisma, tx, auth, exchangeCode, verifyIdToken };
 }

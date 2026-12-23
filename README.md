@@ -359,6 +359,10 @@ Aucun fichier `.env.example` n'existe encore dans le dépôt ; les `.env` sont i
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | pour Google | Client OAuth « Application Web » de Google Cloud. Sans eux, « Continuer avec Google » répond 503 `AUTH_GOOGLE_NOT_CONFIGURED` |
 | `GOOGLE_CALLBACK_URL` | pour Google | URI de redirection déclarée chez Google, ex. `http://localhost:3000/api/v1/auth/google/callback` |
 | `GOOGLE_REDIRECT_MOBILE_URL`, `GOOGLE_REDIRECT_DESKTOP_URL` | pour Google | Page de retour de chaque app (`http://localhost:3002/auth/google`, `http://localhost:3001/auth/google`). Jamais lue depuis la requête |
+| `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | pour Facebook | App Meta for Developers avec le produit « Facebook Login ». Sans eux, « Continuer avec Facebook » répond 503 `AUTH_FACEBOOK_NOT_CONFIGURED` |
+| `FACEBOOK_CALLBACK_URL` | pour Facebook | « URI de redirection OAuth valide » déclarée chez Meta, ex. `http://localhost:3000/api/v1/auth/facebook/callback` |
+| `FACEBOOK_GRAPH_VERSION` | non | Version Graph API figée (défaut `v27.0`) |
+| `FACEBOOK_REDIRECT_MOBILE_URL`, `FACEBOOK_REDIRECT_DESKTOP_URL` | pour Facebook | Page de retour de chaque app (`http://localhost:3002/auth/facebook`, `http://localhost:3001/auth/facebook`). URL de suppression des données à déclarer chez Meta : `<API>/api/v1/auth/facebook/data-deletion` |
 
 **Frontends — `apps/{desktop,mobile}/.env`**
 

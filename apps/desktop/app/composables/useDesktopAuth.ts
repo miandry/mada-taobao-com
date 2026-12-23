@@ -8,8 +8,8 @@ export function useDesktopAuth() {
     if (!import.meta.client || checked.value || accessToken.value) return;
     checked.value = true;
     try {
-      const result = await $fetch<{ data: { accessToken: string } }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale } });
-      accessToken.value = result.data.accessToken;
+      const result = await $fetch<{ data: { accessToken: string } | null }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale } });
+      if (result.data?.accessToken) accessToken.value = result.data.accessToken;
     } catch { /* not signed in */ }
   }
 

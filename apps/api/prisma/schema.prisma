@@ -594,6 +594,7 @@ model PasswordReset {
 
 enum IdentityProvider {
   GOOGLE
+  FACEBOOK
 }
 
 enum OAuthClientApp {

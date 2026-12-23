@@ -77,46 +77,46 @@ const { data: exchangeRateResponse } = await useFetch<{ data?: { effectiveRate?:
 const rmbToMga = computed(() => Number(exchangeRateResponse.value?.data?.effectiveRate) || null);
 
 const copy = computed(() => locale.value === 'fr' ? {
-  skip: 'Aller au contenu', navCatalog: 'Catalogue', navHow: 'Comment ça marche', navWhy: 'Pourquoi MadaTaobao', signIn: 'Demander un devis',
+  skip: 'Aller au contenu', navCatalog: 'Catalogue', navHow: 'Fonctionnement', navWhy: 'Pourquoi nous', signIn: 'Devis',
   eyebrow: 'La Chine devient plus proche', heroA: 'Achetez en Chine.', heroB: 'Payez en Ariary.',
-  heroText: 'Trouvez vos articles sur Taobao et 1688. Nous vous accompagnons de la sélection à la livraison, avec un devis clair et un suivi à chaque étape.',
+  heroText: 'Taobao et 1688, livrés à Madagascar avec un devis en Ariary.',
   primaryCta: 'Découvrir le catalogue', secondaryCta: 'Comment ça marche', promise: 'Un achat accompagné, sans zones d’ombre.',
-  statOne: 'Sources', statTwo: 'Langues', statThree: 'Suivi', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'À chaque étape',
+  statOne: 'Sources', statTwo: 'Langues', statThree: 'Suivi', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'Étape par étape',
   sourcesLabel: 'Vos boutiques préférées', sourcesTitle: 'La sélection chinoise, en toute confiance.',
-  sourceIntro: 'Parcourez notre sélection et trouvez des articles issus des boutiques chinoises.',
+  sourceIntro: 'Des articles venus des boutiques chinoises.',
   searchPlaceholder: 'Rechercher un produit…', searchLabel: 'Rechercher dans le catalogue', catalogAll: 'Voir tout',
-  loading: 'Chargement du catalogue…', emptyTitle: 'Le catalogue se prépare.', emptyText: 'Les premiers articles sélectionnés apparaîtront ici. Revenez bientôt pour découvrir notre catalogue.',
-  unavailable: 'Le catalogue est momentanément indisponible. Réessayez dans un instant.', catalogNote: 'Le prix affiché est le prix fournisseur en CNY. Votre devis détaillé en Ariary inclura les frais et le transport.',
+  loading: 'Chargement du catalogue…', emptyTitle: 'Le catalogue se prépare.', emptyText: 'Les premiers articles arrivent bientôt.',
+  unavailable: 'Le catalogue est momentanément indisponible. Réessayez dans un instant.', catalogNote: 'Prix fournisseur en CNY. Frais et transport dans votre devis en Ariary.',
   priceFrom: 'Prix fournisseur', howEyebrow: 'Simple, du début à la fin', howTitle: 'De votre recherche à votre porte.',
-  howIntro: 'Un accompagnement humain pour acheter en Chine avec des informations claires à chaque étape.',
-  stepOneTitle: 'Choisissez', stepOneText: 'Explorez le catalogue et repérez les articles qui vous intéressent.',
-  stepTwoTitle: 'Validez votre devis', stepTwoText: 'Recevez un prix détaillé en Ariary avant de confirmer votre achat.',
-  stepThreeTitle: 'Suivez votre colis', stepThreeText: 'Nous vous informons de l’achat, de l’arrivée à l’entrepôt et de l’expédition vers Madagascar.',
+  howIntro: 'Trois étapes, un seul interlocuteur.',
+  stepOneTitle: 'Choisissez', stepOneText: 'Trouvez l’article sur Taobao ou 1688.',
+  stepTwoTitle: 'Validez votre devis', stepTwoText: 'Un prix détaillé en Ariary, avant de payer.',
+  stepThreeTitle: 'Suivez votre colis', stepThreeText: 'De l’entrepôt en Chine jusqu’à Madagascar.',
   trustEyebrow: 'Une relation claire', trustTitle: 'Vous savez où en est votre commande.',
-  trustOne: 'Devis en Ariary', trustOneText: 'Comprenez le montant avant de confirmer.', trustTwo: 'Contrôle en Chine', trustTwoText: 'Votre colis est réceptionné et vérifié à l’entrepôt.', trustThree: 'Suivi transparent', trustThreeText: 'Les étapes importantes vous sont communiquées.',
-  ctaTitle: 'Prêt à trouver votre prochain article ?', ctaText: 'Parcourez le catalogue et repérez ce que vous souhaitez faire venir à Madagascar.', ctaButton: 'Parcourir le catalogue',
-  footerLine: 'Achetez en Chine. Payez en Ariary. Suivez votre commande en toute confiance.', footerServices: 'Achat accompagné · Entrepôt en Chine · Livraison à Madagascar',
+  trustOne: 'Devis en Ariary', trustOneText: 'Le montant, avant de confirmer.', trustTwo: 'Contrôle en Chine', trustTwoText: 'Colis vérifié à l’entrepôt.', trustThree: 'Suivi transparent', trustThreeText: 'Chaque étape vous est notifiée.',
+  ctaTitle: 'Prêt à trouver votre prochain article ?', ctaText: 'Il est peut-être déjà sur Taobao.', ctaButton: 'Parcourir le catalogue',
+  footerLine: 'Achetez en Chine. Payez en Ariary.', footerServices: 'Achat accompagné · Entrepôt en Chine · Livraison à Madagascar',
   productCny: 'CNY',
 } : {
-  skip: 'Hankany amin’ny votoaty', navCatalog: 'Katalaogy', navHow: 'Fomba fiasa', navWhy: 'Nahoana MadaTaobao', signIn: 'Hangataka tombam-bidy',
+  skip: 'Hankany amin’ny votoaty', navCatalog: 'Katalaogy', navHow: 'Fomba fiasa', navWhy: 'Nahoana izahay', signIn: 'Tombam-bidy',
   eyebrow: 'Manakaiky kokoa i Shina', heroA: 'Mividiana any Shina.', heroB: 'Mandoava Ariary.',
-  heroText: 'Mitadiava entana ao amin’ny Taobao sy 1688. Manampy anao izahay manomboka amin’ny fisafidianana ka hatramin’ny fanaterana, miaraka amin’ny tombam-bidy mazava sy fanaraha-maso isaky ny dingana.',
+  heroText: 'Taobao sy 1688, aterina aty Madagasikara, vidiny amin’ny Ariary.',
   primaryCta: 'Hijery ny katalaogy', secondaryCta: 'Fomba fiasa', promise: 'Fividianana miaraka amin’ny fanazavana mazava.',
-  statOne: 'Loharano', statTwo: 'Fiteny', statThree: 'Fanaraha-maso', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'Isaky ny dingana',
+  statOne: 'Loharano', statTwo: 'Fiteny', statThree: 'Fanaraha-maso', statOneValue: 'Taobao · 1688', statTwoValue: 'FR · MG', statThreeValue: 'Dingana tsirairay',
   sourcesLabel: 'Ireo fivarotana tianao', sourcesTitle: 'Entana avy any Shina, amin’ny fitokisana.',
-  sourceIntro: 'Jereo ny vokatra voafantina avy amin’ireo fivarotana sinoa.',
+  sourceIntro: 'Entana avy amin’ny fivarotana sinoa.',
   searchPlaceholder: 'Hitady vokatra…', searchLabel: 'Hitady ao amin’ny katalaogy', catalogAll: 'Hijery rehetra',
-  loading: 'Eo am-pamakiana ny katalaogy…', emptyTitle: 'Eo am-panomanana ny katalaogy.', emptyText: 'Hiseho eto tsy ho ela ny vokatra voafantina voalohany. Miverena tsy ho ela hijery ny katalaogy.',
-  unavailable: 'Tsy azo jerena vetivety ny katalaogy. Andramo indray afaka kelikely.', catalogNote: 'Vidin’ny mpamatsy amin’ny CNY no aseho. Ny tombam-bidy amin’ny Ariary dia ahitana ny sarany sy ny fitaterana.',
+  loading: 'Eo am-pamakiana ny katalaogy…', emptyTitle: 'Eo am-panomanana ny katalaogy.', emptyText: 'Ho avy tsy ho ela ny vokatra voalohany.',
+  unavailable: 'Tsy azo jerena vetivety ny katalaogy. Andramo indray afaka kelikely.', catalogNote: 'Vidin’ny mpamatsy amin’ny CNY. Sarany sy fitaterana ao amin’ny tombam-bidy Ariary.',
   priceFrom: 'Vidin’ny mpamatsy', howEyebrow: 'Tsotra hatrany am-piandohana', howTitle: 'Avy amin’ny fikarohana ka hatrany am-baravaranao.',
-  howIntro: 'Fanampiana mivantana sy vaovao mazava isaky ny dingana amin’ny fividianana any Shina.',
-  stepOneTitle: 'Misafidiana', stepOneText: 'Jereo ny katalaogy ary tadiavo ireo entana mahaliana anao.',
-  stepTwoTitle: 'Hamafiso ny tombam-bidy', stepTwoText: 'Raiso ny vidiny voazava amin’ny Ariary alohan’ny hanamafisana ny fividianana.',
-  stepThreeTitle: 'Araho ny entanao', stepThreeText: 'Ampahafantarinay anao ny fividianana, ny fahatongavana any amin’ny trano fanatobiana ary ny fandefasana ho aty Madagasikara.',
+  howIntro: 'Dingana telo, mpiara-miasa iray.',
+  stepOneTitle: 'Misafidiana', stepOneText: 'Tadiavo ao amin’ny Taobao na 1688.',
+  stepTwoTitle: 'Hamafiso ny tombam-bidy', stepTwoText: 'Vidiny amin’ny Ariary, alohan’ny handoavana.',
+  stepThreeTitle: 'Araho ny entanao', stepThreeText: 'Avy any Shina ka hatrany Madagasikara.',
   trustEyebrow: 'Fifandraisana mazava', trustTitle: 'Fantatrao foana ny toetry ny kaomandinao.',
-  trustOne: 'Tombam-bidy Ariary', trustOneText: 'Fantaro ny vola aloa alohan’ny hanamafisana.', trustTwo: 'Fanaraha-maso any Shina', trustTwoText: 'Raisina sy zahana any amin’ny trano fanatobiana ny entanao.', trustThree: 'Fanaraha-maso mazava', trustThreeText: 'Ampahafantarina anao ireo dingana lehibe.',
-  ctaTitle: 'Vonona hitady ny entana manaraka ?', ctaText: 'Jereo ny katalaogy ary fidio izay tianao hafarana aty Madagasikara.', ctaButton: 'Hijery ny katalaogy',
-  footerLine: 'Mividiana any Shina. Mandoava Ariary. Araho am-pahatokisana ny kaomandinao.', footerServices: 'Fividianana miaraka · Trano fanatobiana any Shina · Fanaterana eto Madagasikara',
+  trustOne: 'Tombam-bidy Ariary', trustOneText: 'Fantatrao ny vola aloha.', trustTwo: 'Fanaraha-maso any Shina', trustTwoText: 'Zahana any amin’ny trano fanatobiana.', trustThree: 'Fanaraha-maso mazava', trustThreeText: 'Ampahafantarina isaky ny dingana.',
+  ctaTitle: 'Vonona hitady ny entana manaraka ?', ctaText: 'Mety efa ao amin’ny Taobao izy.', ctaButton: 'Hijery ny katalaogy',
+  footerLine: 'Mividiana any Shina. Mandoava Ariary.', footerServices: 'Fividianana miaraka · Trano fanatobiana any Shina · Fanaterana eto Madagasikara',
   productCny: 'CNY',
 });
 
@@ -159,11 +159,41 @@ const searchPlaceholder = computed(() => {
   if (searchMode.value === 'image') return fr ? 'Mot-clé facultatif pour affiner la recherche par image…' : 'Teny fanampiny hanatsarana ny fikarohana amin’ny sary (tsy voatery)…';
   if (searchMode.value === 'imageUrl') return fr ? 'Collez l’adresse d’une image (https://…) pour trouver des produits similaires' : 'Apetaho ny adiresin’ny sary (https://…) hitadiavana vokatra mitovy';
   if (searchMode.value === 'link') return fr ? 'Collez un lien produit Taobao, Tmall ou 1688…' : 'Apetaho rohy vokatra Taobao, Tmall na 1688…';
-  return fr ? 'Que cherchez-vous ? ex. sac à dos imperméable…' : 'Inona no tadiavinao? oh. kitapo tsy tantera-drano…';
+  return placeholderExamples.value[placeholderIndex.value % placeholderExamples.value.length]!;
 });
+// Example queries that rotate in the empty search field (paused while typing or focused, off with reduced motion).
+const placeholderExamples = computed(() => locale.value === 'fr'
+  ? ['Que cherchez-vous ? ex. sac à dos imperméable…', 'ex. écouteurs Bluetooth…', 'ex. robe d’été…', 'ex. lampe LED de bureau…']
+  : ['Inona no tadiavinao? oh. kitapo tsy tantera-drano…', 'oh. écouteurs Bluetooth…', 'oh. akanjo fahavaratra…', 'oh. jiro LED latabatra…']);
+const placeholderIndex = ref(0);
+const searchFocused = ref(false);
+let placeholderTimer: ReturnType<typeof setInterval> | undefined;
+let revealObserver: IntersectionObserver | undefined;
+const headerScrolled = ref(false);
+function onHomeScroll() { headerScrolled.value = window.scrollY > 12; }
+function startHomeMotion() {
+  onHomeScroll();
+  window.addEventListener('scroll', onHomeScroll, { passive: true });
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) placeholderTimer = setInterval(() => {
+    if (!searchFocused.value && !search.value && searchMode.value === 'keyword' && !document.hidden) placeholderIndex.value += 1;
+  }, 2800);
+  if (reduced || !('IntersectionObserver' in window)) return;
+  const targets = [...document.querySelectorAll<HTMLElement>('[data-reveal]')];
+  revealObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) { entry.target.classList.add('is-revealed'); revealObserver?.unobserve(entry.target); }
+    }
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+  for (const target of targets) {
+    // Only hide what is below the fold, so nothing visible ever blinks out.
+    if (target.getBoundingClientRect().top > window.innerHeight) { target.classList.add('reveal-pending'); revealObserver.observe(target); }
+  }
+}
+onBeforeUnmount(() => { clearInterval(placeholderTimer); revealObserver?.disconnect(); window.removeEventListener('scroll', onHomeScroll); });
 const searchSuggestions = computed(() => locale.value === 'fr'
-  ? ['écouteurs sans fil', 'coque de téléphone', 'sac à main', 'lampe de bureau', 'baskets']
-  : ['écouteurs sans fil', 'kitapo', 'jiro latabatra', 'kiraro fanatanjahan-tena', 'coque finday']);
+  ? ['écouteurs sans fil', 'sac à main', 'baskets']
+  : ['écouteurs sans fil', 'kitapo', 'kiraro']);
 const resultHeading = computed(() => {
   const fr = locale.value === 'fr';
   const done = searched.value;
@@ -347,6 +377,7 @@ function variantLabel(variant: any) {
 
 onMounted(async () => {
   cart.load();
+  startHomeMotion();
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
   await searchState.restoreFromQuery();
@@ -362,7 +393,7 @@ useSeoMeta({
 <template>
   <a class="skip-link" href="#main">{{ copy.skip }}</a>
   <div class="site-shell">
-    <header class="site-header">
+    <header class="site-header" :class="{ 'is-scrolled': headerScrolled }">
       <div class="header-inner page-width">
         <NuxtLink class="brand" to="/" aria-label="MadaTaobao accueil">
           <span class="brand-mark"><span></span><span></span><span></span></span>
@@ -389,7 +420,6 @@ useSeoMeta({
       <section class="hero-section">
         <div class="hero-grid page-width">
           <div class="hero-copy">
-            <div class="eyebrow eyebrow-pill"><span class="eyebrow-dot"></span>{{ copy.eyebrow }}</div>
             <h1>{{ copy.heroA }}<br><span>{{ copy.heroB }}</span></h1>
             <p class="hero-description">{{ copy.heroText }}</p>
 
@@ -399,7 +429,7 @@ useSeoMeta({
                 <button type="button" role="tab" :class="{ active: marketplace === 'taobao' }" :aria-selected="marketplace === 'taobao'" @click="searchState.setChannel('taobao')">Taobao</button>
               </div>
               <div class="search-box-panel">
-                <textarea v-model="search" class="search-textarea" rows="2" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="copy.searchLabel" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchMarketplace" @paste="searchState.handlePaste"></textarea>
+                <textarea v-model="search" class="search-textarea" rows="2" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="copy.searchLabel" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchMarketplace" @paste="searchState.handlePaste" @focus="searchFocused = true" @blur="searchFocused = false"></textarea>
                 <div v-if="searchMode === 'image'" class="search-image-row">
                   <div v-if="imagePreview" class="search-thumb">
                     <img :src="imagePreview" :alt="imageName || (locale === 'fr' ? 'Image choisie' : 'Sary voafidy')">
@@ -429,7 +459,6 @@ useSeoMeta({
 
             <div class="hero-buttons">
               <a class="button button-outline" href="#catalog">{{ copy.primaryCta }} <span aria-hidden="true">↗</span></a>
-              <a class="button button-text" href="#how-it-works"><span class="play-icon" aria-hidden="true">▶</span>{{ copy.secondaryCta }}</a>
             </div>
           </div>
 
@@ -437,17 +466,16 @@ useSeoMeta({
             <div class="art-panel">
               <div class="art-halo"></div>
               <div class="map-dots"></div>
-              <div class="route-line route-one"></div>
-              <div class="route-line route-two"></div>
-              <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">CHINE</span></div>
+              <svg class="route-path" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M86 30 C 70 40, 58 28, 46 50 S 26 80, 13 88" vector-effect="non-scaling-stroke" /></svg>
+              <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">{{ locale === 'fr' ? 'CHINE' : 'SHINA' }}</span></div>
               <div class="route-pin pin-mada"><span class="pin-dot"></span><span class="pin-caption">MADAGASCAR</span></div>
               <div class="parcel-card">
                 <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> EN ROUTE</span></div>
                 <div class="parcel-box"><div class="box-tape"></div><div class="box-glow"></div><span class="box-leaf">✳</span></div>
-                <div class="parcel-bottom"><span class="parcel-label">CHINE <b>→</b> MADAGASCAR</span><span class="parcel-number">01 / 03</span></div>
+                <div class="parcel-bottom"><span class="parcel-label">{{ locale === 'fr' ? 'CHINE' : 'SHINA' }} <b>→</b> MADAGASCAR</span></div>
               </div>
-              <div class="floating-tag tag-sourcing"><span class="tag-icon">⌕</span><span><b>1688</b><small>ACHAT ACCOMPAGNÉ</small></span></div>
-              <div class="floating-tag tag-ariary"><span class="ariary-icon">Ar</span><span><b>Devis en Ar</b><small>CLAIR & DÉTAILLÉ</small></span></div>
+              <div class="floating-tag tag-sourcing"><span class="tag-icon">⌕</span><span><b>Taobao · 1688</b></span></div>
+              <div class="floating-tag tag-ariary"><span class="ariary-icon">Ar</span><span><b>{{ locale === 'fr' ? 'Devis en Ar' : 'Vidiny Ar' }}</b></span></div>
               <div class="art-spark spark-one">✳</div><div class="art-spark spark-two">✦</div>
             </div>
           </div>
@@ -459,7 +487,6 @@ useSeoMeta({
             <div class="hero-stat"><span class="stat-icon icon-language" aria-hidden="true">文</span><span><small>{{ copy.statTwo }}</small><b>{{ copy.statTwoValue }}</b></span></div>
             <div class="hero-stat"><span class="stat-icon icon-tracking" aria-hidden="true">◎</span><span><small>{{ copy.statThree }}</small><b>{{ copy.statThreeValue }}</b></span></div>
             <div v-if="rmbToMga" class="hero-stat"><span class="stat-icon icon-rate" aria-hidden="true">Ar</span><span><small>{{ locale === 'fr' ? 'Taux indicatif' : 'Taham-bola' }}</small><b>1 ¥ ≈ {{ formatMgaPrice(1) }} Ar</b></span></div>
-            <div class="hero-note"><span class="promise-check" aria-hidden="true">✓</span>{{ copy.promise }}</div>
           </div>
         </div>
       </section>
@@ -591,7 +618,7 @@ useSeoMeta({
         </div>
       </section>
 
-      <section id="how-it-works" class="steps-section section-space">
+      <section data-reveal id="how-it-works" class="steps-section section-space">
         <div class="page-width">
           <div class="center-heading"><p class="section-kicker">{{ copy.howEyebrow }}</p><h2>{{ copy.howTitle }}</h2><p class="section-intro">{{ copy.howIntro }}</p></div>
           <ol class="steps-grid">
@@ -602,12 +629,11 @@ useSeoMeta({
         </div>
       </section>
 
-      <section id="why-us" class="trust-section section-space">
+      <section data-reveal id="why-us" class="trust-section section-space">
         <div class="page-width trust-layout">
           <div class="trust-heading">
             <p class="section-kicker">{{ copy.trustEyebrow }}</p>
             <h2>{{ copy.trustTitle }}</h2>
-            <p class="section-intro">{{ copy.howIntro }}</p>
             <div class="trust-stamp" aria-hidden="true"><span>✳</span><small>MADA<br>TAOBAO</small></div>
           </div>
           <div class="trust-list">
@@ -618,13 +644,12 @@ useSeoMeta({
         </div>
       </section>
 
-      <section id="contact" class="contact-section page-width">
+      <section data-reveal id="contact" class="contact-section page-width">
         <div class="contact-card">
           <div class="contact-decoration" aria-hidden="true">✳</div>
           <div class="contact-copy"><p class="section-kicker">MadaTaobao</p><h2>{{ copy.ctaTitle.replace(' ?', ' ?') }}</h2><p>{{ copy.ctaText }}</p></div>
           <div class="contact-actions">
             <a class="button button-light" href="#search">{{ copy.ctaButton }} <span aria-hidden="true">↗</span></a>
-            <a class="button button-ghost-light" href="#how-it-works">{{ copy.secondaryCta }}</a>
           </div>
         </div>
       </section>

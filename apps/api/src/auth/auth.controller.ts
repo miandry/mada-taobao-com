@@ -5,14 +5,44 @@ import type { Request, Response } from 'express';
 import { success } from '../common/api-response.js';
 import { AuthService } from './auth.service.js';
 import { GoogleAuthService } from './google-auth.service.js';
-import { GoogleExchangeDto, GoogleStartQuery, LoginDto, PasswordResetDto, PhoneDto, RefreshDto, RegisterDto, ResetRequestDto, TokenDto } from './auth.dto.js';
+import { FacebookAuthService } from './facebook-auth.service.js';
+import { FacebookDataDeletionDto, GoogleExchangeDto, GoogleStartQuery, LoginDto, PasswordResetDto, PhoneDto, RefreshDto, RegisterDto, ResetRequestDto, TokenDto } from './auth.dto.js';
 import { AccessTokenGuard } from './access-token.guard.js';
 import { CurrentUser, type AuthenticatedUser } from './current-user.decorator.js';
 
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly google: GoogleAuthService) {}
+  constructor(private readonly auth: AuthService, private readonly google: GoogleAuthService, private readonly facebook: FacebookAuthService) {}
+
+  @Get('facebook/start') @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Start Facebook sign-in', description: 'Redirects to the Facebook login dialog. 503 AUTH_FACEBOOK_NOT_CONFIGURED when the Meta app is not set up.' })
+  @ApiFoundResponse({ description: 'Redirect to www.facebook.com' })
+  async facebookStart(@Query() query: GoogleStartQuery, @Res() response: Response) {
+    response.redirect(302, await this.facebook.start(query.client));
+  }
+
+  @Get('facebook/callback') @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Facebook redirect target', description: 'Validates state, exchanges the code, checks the token with debug_token, then redirects to the configured app with #code=<one-time code> or #error=<reason>.' })
+  @ApiFoundResponse({ description: 'Redirect to the mobile or desktop app' })
+  async facebookCallback(@Query() query: Record<string, unknown>, @Res() response: Response) {
+    const target = await this.facebook.callback(query);
+    if (!target) throw new BadRequestException({ code: 'AUTH_GOOGLE_STATE_INVALID' });
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.redirect(302, target);
+  }
+
+  @Post('facebook/data-deletion') @HttpCode(HttpStatus.OK) @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Meta data deletion callback', description: 'Verifies signed_request with the app secret, removes the Facebook link and returns { url, confirmation_code } as Meta requires.' })
+  async facebookDataDeletion(@Body() dto: FacebookDataDeletionDto) {
+    return this.facebook.dataDeletion(dto.signed_request);
+  }
+
+  @Post('oauth/exchange') @HttpCode(HttpStatus.OK) @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Exchange a one-time Google or Facebook code for a session', description: 'Single use, expires 60 seconds after the callback. Returns the same payload as /auth/login.' })
+  async oauthExchange(@Body() dto: GoogleExchangeDto, @Req() request: Request) {
+    return success(await this.google.exchange(dto.code, dto.client, request), 'loginSucceeded');
+  }
 
   @Get('google/start') @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @ApiOperation({ summary: 'Start Google sign-in', description: 'Redirects to Google (authorization code + PKCE). 503 AUTH_GOOGLE_NOT_CONFIGURED when the Google client is not set up.' })
