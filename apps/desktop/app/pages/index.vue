@@ -378,6 +378,7 @@ useSeoMeta({
             <button type="button" :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
             <button type="button" :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
           </div>
+          <HeaderAccount :locale="locale" />
           <NuxtLink class="cart-link" to="/panier" :aria-label="locale === 'fr' ? `Panier, ${cart.count.value} article(s)` : `Harona, entana ${cart.count.value}`"><span aria-hidden="true">🛒</span><span class="cart-link-label">{{ locale === 'fr' ? 'Panier' : 'Harona' }}</span><b v-if="cart.count.value" class="cart-badge">{{ cart.count.value > 99 ? '99+' : cart.count.value }}</b></NuxtLink>
           <a class="button button-small button-primary" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
         </div>

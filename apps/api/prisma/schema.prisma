@@ -401,7 +401,7 @@ model User {
   id                  String     @id @default(uuid(7)) @db.Uuid
   email               String?    @unique @db.VarChar(320)
   phone               String?    @unique @db.VarChar(32)
-  passwordHash        String     @map("password_hash")
+  passwordHash        String?    @map("password_hash") // null for accounts that only sign in with Google
   status              UserStatus @default(PENDING_VERIFICATION)
   emailVerifiedAt     DateTime?  @map("email_verified_at") @db.Timestamptz(3)
   phoneVerifiedAt     DateTime?  @map("phone_verified_at") @db.Timestamptz(3)
@@ -420,6 +420,8 @@ model User {
   refreshTokens           RefreshToken[]
   verifications           UserVerification[]
   passwordResets          PasswordReset[]
+  identities              UserIdentity[]
+  oauthExchangeCodes      OAuthExchangeCode[]
   verifiedProducts        Product[]                @relation("ProductVerifiedBy")
   requestedImports        ProductImport[]          @relation("ProductImportRequestedBy")
   cart                    Cart?
@@ -588,6 +590,64 @@ model PasswordReset {
 
   @@index([userId, usedAt, expiresAt])
   @@map("password_resets")
+}
+
+enum IdentityProvider {
+  GOOGLE
+}
+
+enum OAuthClientApp {
+  MOBILE
+  DESKTOP
+}
+
+/// External sign-in identity (Google) linked to a user, matched on the provider's stable subject id.
+model UserIdentity {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  provider        IdentityProvider
+  providerSubject String           @map("provider_subject") @db.VarChar(255)
+  email           String?          @db.VarChar(320)
+  lastLoginAt     DateTime?        @map("last_login_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+  @@map("user_identities")
+}
+
+/// Pending OAuth authorization request: state (hashed), PKCE verifier and nonce, valid 10 minutes, single use.
+model OAuthLoginState {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  provider     IdentityProvider
+  client       OAuthClientApp
+  stateHash    String           @unique @map("state_hash") @db.VarChar(128)
+  codeVerifier String           @map("code_verifier") @db.VarChar(128)
+  nonce        String           @db.VarChar(128)
+  expiresAt    DateTime         @map("expires_at") @db.Timestamptz(3)
+  usedAt       DateTime?        @map("used_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("oauth_login_states")
+}
+
+/// One-time code handed to the frontend after the OAuth callback (hashed), exchanged for a session within 60 seconds.
+model OAuthExchangeCode {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  client    OAuthClientApp
+  codeHash  String         @unique @map("code_hash") @db.VarChar(128)
+  expiresAt DateTime       @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?      @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("oauth_exchange_codes")
 }
 
 // ============================================================================
