@@ -356,6 +356,9 @@ Aucun fichier `.env.example` n'existe encore dans le dépôt ; les `.env` sont i
 | `MESSAGE_DELIVERY_URL`, `MESSAGE_DELIVERY_TOKEN` | pour l'envoi | Adaptateur e-mail / SMS |
 | `PRODUCT_IMPORT_PROVIDER_URL`, `PRODUCT_IMPORT_PROVIDER_TOKEN` | pour l'import | Partenaire de données produits autorisé |
 | `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET` | non | Télémétrie NestJS Observe |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | pour Google | Client OAuth « Application Web » de Google Cloud. Sans eux, « Continuer avec Google » répond 503 `AUTH_GOOGLE_NOT_CONFIGURED` |
+| `GOOGLE_CALLBACK_URL` | pour Google | URI de redirection déclarée chez Google, ex. `http://localhost:3000/api/v1/auth/google/callback` |
+| `GOOGLE_REDIRECT_MOBILE_URL`, `GOOGLE_REDIRECT_DESKTOP_URL` | pour Google | Page de retour de chaque app (`http://localhost:3002/auth/google`, `http://localhost:3001/auth/google`). Jamais lue depuis la requête |
 
 **Frontends — `apps/{desktop,mobile}/.env`**
 

@@ -13,7 +13,7 @@ const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-type SessionMeta = Pick<Request, 'ip' | 'headers'>;
+export type SessionMeta = Pick<Request, 'ip' | 'headers'>;
 
 @Injectable()
 export class AuthService {
@@ -122,7 +122,7 @@ export class AuthService {
   async login(dto: LoginDto, meta: SessionMeta) {
     const identifier = dto.identifier.trim().toLowerCase();
     const user = await this.prisma.user.findFirst({ where: { OR: [{ email: identifier }, { phone: dto.identifier.trim() }], deletedAt: null } });
-    if (!user || !(await verify(user.passwordHash, dto.password))) {
+    if (!user || !user.passwordHash || !(await verify(user.passwordHash, dto.password))) {
       await this.prisma.$transaction(async (tx) => {
         if (user) await tx.user.update({ where: { id: user.id }, data: { failedLoginAttempts: { increment: 1 }, ...(user.failedLoginAttempts + 1 >= 10 ? { status: UserStatus.LOCKED, lockedUntil: new Date(Date.now() + 15 * 60 * 1000) } : {}) } });
         await tx.auditLog.create({ data: { actorId: user?.id, action: 'AUTH_LOGIN_FAILED', entityType: 'User', entityId: user?.id ?? 'unknown', ipAddress: meta.ip?.slice(0, 64), userAgent: String(meta.headers['user-agent'] ?? '').slice(0, 500) } });
@@ -135,16 +135,21 @@ export class AuthService {
       user.lockedUntil = null;
     }
     if (user.status !== UserStatus.ACTIVE || (user.lockedUntil && user.lockedUntil > new Date())) throw new UnauthorizedException({ code: 'AUTH_INVALID_CREDENTIALS' });
+    return this.createSession(user.id, meta, 'AUTH_LOGIN');
+  }
+
+  /** Opens a session for an already authenticated user (password or Google) and returns the same payload as /auth/login. */
+  async createSession(userId: string, meta: SessionMeta, action: 'AUTH_LOGIN' | 'AUTH_LOGIN_GOOGLE') {
     this.getRefreshTokenSecretReady();
     const sessionId = randomUUID(); const familyId = randomUUID(); const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + REFRESH_TTL_MS);
     await this.prisma.$transaction(async (tx) => {
-      await tx.userSession.create({ data: { id: sessionId, userId: user.id, ipAddress: meta.ip?.slice(0, 64), userAgent: String(meta.headers['user-agent'] ?? '').slice(0, 500), expiresAt } });
-      await tx.refreshToken.create({ data: { userId: user.id, sessionId, tokenHash: this.hashRefreshToken(refreshToken), familyId, expiresAt } });
-      await tx.user.update({ where: { id: user.id }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
-      await tx.auditLog.create({ data: { actorId: user.id, action: 'AUTH_LOGIN', entityType: 'UserSession', entityId: sessionId, ipAddress: meta.ip?.slice(0, 64), userAgent: String(meta.headers['user-agent'] ?? '').slice(0, 500) } });
+      await tx.userSession.create({ data: { id: sessionId, userId, ipAddress: meta.ip?.slice(0, 64), userAgent: String(meta.headers['user-agent'] ?? '').slice(0, 500), expiresAt } });
+      await tx.refreshToken.create({ data: { userId, sessionId, tokenHash: this.hashRefreshToken(refreshToken), familyId, expiresAt } });
+      await tx.user.update({ where: { id: userId }, data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() } });
+      await tx.auditLog.create({ data: { actorId: userId, action, entityType: 'UserSession', entityId: sessionId, ipAddress: meta.ip?.slice(0, 64), userAgent: String(meta.headers['user-agent'] ?? '').slice(0, 500) } });
     });
-    return { accessToken: await this.issueAccessToken(user.id, sessionId), refreshToken, expiresIn: ACCESS_TTL_SECONDS };
+    return { accessToken: await this.issueAccessToken(userId, sessionId), refreshToken, expiresIn: ACCESS_TTL_SECONDS };
   }
 
   async refresh(refreshToken: string) {

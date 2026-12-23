@@ -21,6 +21,9 @@ const EXPECTED_MODELS = [
   'RefreshToken',
   'UserVerification',
   'PasswordReset',
+  'UserIdentity',
+  'OAuthLoginState',
+  'OAuthExchangeCode',
   // B. Product Management (9)
   'Supplier',
   'ProductCategory',
@@ -81,9 +84,9 @@ describe('MadaTaobao Prisma Schema & Database Architecture Integrity', () => {
   const schemaPath = resolve(import.meta.dirname, '../../prisma/schema.prisma');
   const schemaSource = readFileSync(schemaPath, 'utf8');
 
-  it('registers all 54 domain models in generated Prisma.ModelName and PrismaService', () => {
+  it('registers all 57 domain models in generated Prisma.ModelName and PrismaService', () => {
     const modelNames = Object.values(Prisma.ModelName);
-    expect(modelNames).toHaveLength(54);
+    expect(modelNames).toHaveLength(57);
     for (const model of EXPECTED_MODELS) {
       expect(modelNames).toContain(model);
     }

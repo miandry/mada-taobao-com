@@ -604,3 +604,22 @@ p { text-wrap: pretty; }
   .cart-link-label { display: none; }
 }
 .cart-page .header-actions { margin-left: auto; }
+
+/* Sign-in */
+.account-link { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 12px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.account-link:hover { color: var(--teal); }
+.account-dot { color: var(--green); font-size: 10px; }
+.signin-page .header-actions { margin-left: auto; }
+.signin-main { display: grid; place-items: center; padding: 64px 0 96px; }
+.signin-card { width: 100%; max-width: 420px; display: grid; gap: 16px; padding: 32px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--white); box-shadow: 0 12px 40px #152c2c10; }
+.signin-card h1 { margin: 0; font: 800 28px/1.2 var(--display); color: var(--ink); }
+.signin-lead { margin: -6px 0 4px; color: var(--muted); line-height: 1.55; }
+.signin-or { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text-soft); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.signin-or::before, .signin-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.signin-card form { display: grid; gap: 14px; }
+.signin-card label { display: grid; gap: 6px; }
+.signin-card label span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.signin-card input { height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-soft); font: inherit; }
+.signin-card input:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.signin-error { margin: 0; color: #d77655; font-size: 14px; }
+.signin-link { border: 0; background: none; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }

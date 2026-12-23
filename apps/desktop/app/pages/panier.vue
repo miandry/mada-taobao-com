@@ -40,6 +40,7 @@ onMounted(() => {
           <span class="brand-word">mada<span>taobao</span></span>
         </NuxtLink>
         <div class="header-actions">
+          <HeaderAccount :locale="locale" />
           <div class="language-switch" role="group" :aria-label="fr ? 'Choisir la langue' : 'Hisafidy fiteny'">
             <button type="button" :class="{ active: locale === 'fr' }" :aria-pressed="locale === 'fr'" @click="setLocale('fr')">FR</button>
             <button type="button" :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
