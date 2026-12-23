@@ -3,8 +3,8 @@ import { demoOrder, demoProducts, type DemoProduct } from '../data/demoProducts'
 
 type Locale = 'fr' | 'mg';
 type Tab = 'home' | 'search' | 'saved' | 'orders' | 'account';
-type Screen = 'main' | 'product' | 'estimate';
-type AppProduct = DemoProduct & { isDemo: boolean; providerProduct?: boolean; imageUrl?: string; imageUrls?: string[]; sku?: string; sourceUrl?: string; titleOriginal?: string; sellerName?: string; brand?: string; shippingFrom?: string; stock?: number; minimumOrder?: number; attributeDetails?: string[]; skuVariants?: Array<{ id: string; label: string; price?: string; stock?: number; image?: string }> };
+type Screen = 'main' | 'product' | 'estimate' | 'shop' | 'cart';
+type AppProduct = DemoProduct & { isDemo: boolean; providerProduct?: boolean; imageUrl?: string; imageUrls?: string[]; sku?: string; sourceUrl?: string; titleOriginal?: string; sellerName?: string; sellerId?: string; videoUrls?: string[]; brand?: string; shippingFrom?: string; stock?: number; minimumOrder?: number; attributeDetails?: string[]; skuVariants?: Array<{ id: string; label: string; price?: string; stock?: number; image?: string }> };
 type HioBuyItem = { id: string; channel: '1688' | 'taobao'; source_product_id: string; source_url?: string; title?: { original?: string; translated?: string }; price?: { original_amount?: number; display_amount?: number; promotion_amount?: number; original_currency?: string }; image?: string; seller?: { name?: string } };
 type CatalogResponse = { success: boolean; unavailable?: boolean; data?: { items: Array<{
   id: string; sku: string; title: string; description?: string | null; sourcePlatform: string; priceCny: string;
@@ -19,17 +19,58 @@ const route = useRoute();
 const ps = useProductSearch(locale);
 const { q: search, channel: marketplace, mode: searchMode, busy: hioBuyBusy, error: hioBuyError, imagePreview: photoPreview, imageBusy, sort, priceMin, priceMax, total: resultTotal, searched } = ps;
 const hioBuyResults = computed<AppProduct[] | null>(() => ps.items.value === null ? null : ps.items.value.map(mapHioBuyProduct));
-const linkInput = ref('');
 const photoInput = ref<HTMLInputElement | null>(null);
 const cameraInput = ref<HTMLInputElement | null>(null);
 const showFilters = ref(false);
 const selectedProduct = ref<AppProduct | null>(null);
 const selectedImageIndex = ref(0);
+const selectedVideoIndex = ref<number | null>(null);
+const videoFailed = ref(false);
+const selectedVideo = computed(() => selectedVideoIndex.value === null ? null : selectedProduct.value?.videoUrls?.[selectedVideoIndex.value] ?? null);
+function showVideo(index: number) { selectedVideoIndex.value = index; videoFailed.value = false; }
+function showImage(index: number) { selectedVideoIndex.value = null; selectedImageIndex.value = index; }
 const selectedVariantIndex = ref(0);
 const detailBusy = ref(false);
 const selectedColor = ref(0);
 const selectedSize = ref(0);
 const quantity = ref(1);
+const cart = useCart();
+const cartReturn = ref<Screen>('main');
+const canAddToCart = computed(() => Boolean(selectedProduct.value?.providerProduct && !selectedProduct.value.isDemo));
+const minQuantity = computed(() => Math.max(1, selectedProduct.value?.minimumOrder || 1));
+const cartSubtotal = computed(() => centsToString(cart.subtotalCents.value));
+function mgaFromCents(cents: number) {
+  if (!rmbToMga.value || !cents) return '';
+  return new Intl.NumberFormat(locale.value === 'mg' ? 'mg-MG' : 'fr-FR', { maximumFractionDigits: 0 }).format(Math.round((cents * rmbToMga.value) / 100));
+}
+function formatCny(value: string | number) {
+  return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
+}
+function addToCart() {
+  const product = selectedProduct.value;
+  if (!product || !canAddToCart.value) return;
+  const variant = currentSkuVariant.value;
+  const ok = cart.add({
+    platform: product.sourcePlatform === '1688' ? '1688' : 'taobao',
+    externalProductId: String(product.id),
+    skuId: variant?.id || undefined,
+    skuLabel: variant?.label,
+    title: product.title,
+    image: variant?.image || product.imageUrls?.[0] || product.imageUrl,
+    unitPriceCny: variant?.price || product.priceCny,
+    quantity: quantity.value,
+    minOrder: product.minimumOrder || undefined,
+    sourceUrl: product.sourceUrl,
+  });
+  notify(ok
+    ? (locale.value === 'mg' ? `Tafiditra ao anaty harona (${quantity.value})` : `Ajouté au panier (${quantity.value})`)
+    : (locale.value === 'mg' ? 'Tsy azo ampidirina: feno ny harona (50 entana farafahabetsany).' : 'Impossible d’ajouter : le panier est plein (50 articles maximum).'));
+}
+function openCart() {
+  if (screen.value !== 'cart') cartReturn.value = screen.value;
+  screen.value = 'cart';
+  window.scrollTo({ top: 0 });
+}
 const toast = ref('');
 const loginMode = ref<'login' | 'register'>('login');
 const loginIdentifier = ref('');
@@ -41,8 +82,8 @@ const authBusy = ref(false);
 const authMessage = ref('');
 
 const copy = computed(() => locale.value === 'mg' ? {
-  home: 'Home', searchTab: 'Hitady', saved: 'Tahiry', savedTitle: 'Vokatra voatahiry', savedEmpty: 'Tsy mbola misy vokatra', loadMore: 'Hita bebe kokoa', orders: 'Kaomandy', account: 'Kaonty',
-  hero: 'Mitadiava sy manafatra entana avy any Shina', search: 'Hitady vokatra…', paste: 'Apetaho ny rohy Taobao / 1688', photo: 'Mitadiava amin’ny sary',
+  home: 'Home', searchTab: 'Hitady', saved: 'Vokatra', savedTitle: 'Vokatra', savedEmpty: 'Tsy mbola misy vokatra', loadMore: 'Hita bebe kokoa', orders: 'Kaomandy', account: 'Kaonty',
+  hero: 'Mitadiava sy manafatra entana avy any Shina', search: 'Hitady vokatra…', photo: 'Mitadiava amin’ny sary',
   shortcuts: 'Fanampiana haingana', estimate: 'Tombam-bidy Ariary', track: 'Araho ny kaomandy', support: 'Fanampiana',
   categories: 'Sokajy be mpitia', seeAll: 'Hijery rehetra', group: 'Fividianana iarahana', groupText: 'Miaraha manafatra mba hitsitsiana amin’ny fitaterana.',
   popular: 'Vokatra voafantina', demo: 'MODE DEMO · OHATRA NOFORONINA', demoNote: 'Entana sy vidiny noforonina hanehoana ny fampiasa. Tsy tolotra avy amin’ny mpamatsy ireo.',
@@ -55,8 +96,8 @@ const copy = computed(() => locale.value === 'mg' ? {
   loginFailed: 'Tsy afaka nifandray tamin’ny kaonty. Andramo indray rehefa mandeha ny API.', registerOk: 'Voaray ny fangatahana. Jereo ny mailakao raha misy fanamarinana.',
   searchTitle: 'Mitadiava entana', back: 'Hiverina', linkTitle: 'Rohy Taobao / 1688', linkHint: 'Ampidiro eto ny rohy vokatra', linkSaved: 'Voatahiry vetivety amin’ity fitaovana ity ilay rohy.', photoHint: 'Fikarohana amin’ny sary: tsy mbola mandeha amin’ny demo.',
 } : {
-  home: 'Accueil', searchTab: 'Recherche', saved: 'Base', savedTitle: 'Produits en base', savedEmpty: 'Aucun produit en base', loadMore: 'Charger plus', orders: 'Commandes', account: 'Compte',
-  hero: 'Trouvez et commandez vos produits de Chine', search: 'Rechercher un produit…', paste: 'Coller un lien Taobao / 1688', photo: 'Rechercher par photo',
+  home: 'Accueil', searchTab: 'Recherche', saved: 'Produits', savedTitle: 'Produits', savedEmpty: 'Aucun produit en base', loadMore: 'Charger plus', orders: 'Commandes', account: 'Compte',
+  hero: 'Trouvez et commandez vos produits de Chine', search: 'Rechercher un produit…', photo: 'Rechercher par photo',
   shortcuts: 'Accès rapide', estimate: 'Prix estimé en Ariary', track: 'Suivi de commande', support: 'Assistance',
   categories: 'Catégories populaires', seeAll: 'Voir tout', group: 'Achat groupé', groupText: 'Commandez ensemble pour économiser sur le transport.',
   popular: 'Sélection pour vous', demo: 'MODE DÉMO · EXEMPLES FICTIFS', demoNote: 'Produits et prix fictifs pour illustrer l’application. Ce ne sont pas des offres fournisseurs.',
@@ -227,9 +268,11 @@ watch(ps.detail, (item) => {
 });
 
 async function openProduct(product: AppProduct, loadDetail = true) {
+  productFromShop.value = false;
   selectedProduct.value = product;
   selectedImageIndex.value = 0;
-  selectedVariantIndex.value = 0;
+  selectedVideoIndex.value = null;
+  selectedVariantIndex.value = Math.max(0, product.skuVariants?.findIndex((variant) => variant.stock !== 0) ?? 0);
   selectedColor.value = 0;
   selectedSize.value = Math.max(0, product.sizes.indexOf('42'));
   quantity.value = Math.max(1, product.minimumOrder || 1);
@@ -242,6 +285,7 @@ async function openProduct(product: AppProduct, loadDetail = true) {
     const detail = mapHioBuyProduct(result.product ?? result);
     selectedProduct.value = { ...product, ...detail, id: product.id, providerProduct: true, imageUrl: detail.imageUrl || product.imageUrl, imageUrls: detail.imageUrls?.length ? detail.imageUrls : product.imageUrls };
     quantity.value = Math.max(1, selectedProduct.value.minimumOrder || 1);
+    selectedVariantIndex.value = Math.max(0, selectedProduct.value.skuVariants?.findIndex((variant) => variant.stock !== 0) ?? 0);
   } catch (error: any) {
     notify(error?.data?.statusMessage || (locale.value === 'mg' ? 'Tsy voaray ny antsipiriany feno.' : 'Les détails complets ne sont pas disponibles.'));
   } finally { detailBusy.value = false; }
@@ -286,7 +330,7 @@ function mapHioBuyProduct(item: any): AppProduct {
     description: plainText(item.description), descriptionMg: plainText(item.description), variants: [],
     isDemo: false, providerProduct: true, imageUrl: imageUrls[0], imageUrls, sku: String(item.source_product_id || item.id || ''), sourceUrl: item.source_url,
     titleOriginal: item.title?.original && item.title.original !== title ? item.title.original : undefined,
-    sellerName: item.seller?.name, brand: item.metadata?.brand, shippingFrom: item.shipping?.shipping_from,
+    sellerName: item.seller?.name, sellerId: item.seller?.id ? String(item.seller.id) : undefined, videoUrls: productVideoUrls(item.videos), brand: item.metadata?.brand, shippingFrom: item.shipping?.shipping_from,
     stock: skuVariants.length ? skuVariants.reduce((total: number, variant: any) => total + (variant.stock || 0), 0) : undefined,
     minimumOrder: Number(item.min_order_quantity || item.order_quantity_multiple || 1),
     attributeDetails: (Array.isArray(item.attributes) ? item.attributes : []).map((attribute: any) => `${attribute.name || attribute.original_name || ''}: ${attribute.value || attribute.original_value || ''}`.replace(/^:\s*/, '').trim()).filter(Boolean),
@@ -304,17 +348,75 @@ function markImageLoaded(event: Event) {
   (event.target as HTMLImageElement).parentElement?.classList.add('image-loaded');
 }
 
-function goBack() {
-  screen.value = screen.value === 'estimate' ? 'product' : 'main';
-  if (screen.value === 'main') tab.value = 'home';
+const userAgent = ref('');
+const supplierLink = computed(() => supplierAppLink(selectedProduct.value?.sourceUrl, userAgent.value));
+
+const shopSeller = ref<{ id: string; name: string } | null>(null);
+const shopItems = ref<AppProduct[]>([]);
+const shopTotal = ref(0);
+const shopBusy = ref(false);
+const shopError = ref('');
+const shopSort = ref<'' | 'PRICE_ASC' | 'PRICE_DESC'>('');
+const productFromShop = ref(false);
+const shopPage = ref(1);
+const shopHasNext = ref(false);
+const shopMoreBusy = ref(false);
+const shopPrice = (product: any) => Number(String(product.priceCny).replace(/\s/g, '').replace(',', '.')) || 0;
+
+const canOpenShop = computed(() => Boolean(selectedProduct.value?.sellerId && selectedProduct.value.sourcePlatform === '1688' && !selectedProduct.value.isDemo));
+
+async function loadShop(more = false) {
+  if (!shopSeller.value || shopMoreBusy.value) return;
+  const page = more ? shopPage.value + 1 : 1;
+  if (more) shopMoreBusy.value = true; else shopBusy.value = true;
+  shopError.value = '';
+  try {
+    const result = await $fetch<{ items?: any[]; total?: number; has_next?: boolean }>('/api/products/shop-items', { method: 'POST', body: { channel: '1688', seller_id: shopSeller.value.id, sort: shopSort.value || undefined, page, language: locale.value } });
+    const items = (result.items ?? []).map(mapHioBuyProduct);
+    const seen = new Set(more ? shopItems.value.map((item) => item.id) : []);
+    let merged = more ? [...shopItems.value, ...items.filter((item) => !seen.has(item.id))] : items;
+    if (more && shopSort.value) merged = [...merged].sort((a, b) => (shopPrice(a) - shopPrice(b)) * (shopSort.value === 'PRICE_ASC' ? 1 : -1));
+    shopItems.value = merged;
+    shopPage.value = page;
+    shopTotal.value = result.total ?? shopItems.value.length;
+    shopHasNext.value = page < 10 && items.length > 0 && (result.has_next ?? shopItems.value.length < shopTotal.value);
+  } catch (error: any) {
+    if (more) { notify(locale.value === 'mg' ? 'Tsy voaray ny vokatra fanampiny. Andramo indray.' : 'Impossible de charger plus de produits. Réessayez.'); return; }
+    shopItems.value = [];
+    shopError.value = locale.value === 'mg' ? 'Tsy azo jerena aloha ny vokatry ny fivarotana. Andramo indray.' : 'Les produits de la boutique ne sont pas disponibles pour le moment. Réessayez.';
+  } finally { shopBusy.value = false; shopMoreBusy.value = false; }
 }
 
-async function saveSourceLink() {
-  const value = linkInput.value.trim();
-  ps.setMode('link');
-  search.value = value;
-  await ps.submit();
-  if (ps.error.value) notify(ps.error.value);
+function openShop() {
+  const product = selectedProduct.value;
+  if (!product?.sellerId) return;
+  if (shopSeller.value?.id !== product.sellerId) {
+    shopSeller.value = { id: product.sellerId, name: product.sellerName || '' };
+    shopItems.value = [];
+    shopSort.value = '';
+  }
+  screen.value = 'shop';
+  window.scrollTo({ top: 0 });
+  if (!shopItems.value.length) loadShop();
+}
+
+function setShopSort(value: '' | 'PRICE_ASC' | 'PRICE_DESC') {
+  if (shopSort.value === value) return;
+  shopSort.value = value;
+  loadShop();
+}
+
+function openShopProduct(product: AppProduct) {
+  void openProduct(product);
+  productFromShop.value = true;
+}
+
+function goBack() {
+  if (screen.value === 'cart') { screen.value = cartReturn.value; return; }
+  if (screen.value === 'shop') { screen.value = 'product'; return; }
+  if (screen.value === 'product' && productFromShop.value) { productFromShop.value = false; screen.value = 'shop'; return; }
+  screen.value = screen.value === 'estimate' ? 'product' : 'main';
+  if (screen.value === 'main') tab.value = 'home';
 }
 
 async function handlePhoto(event: Event) {
@@ -397,6 +499,8 @@ async function logoutSession() {
 }
 
 onMounted(() => {
+  userAgent.value = navigator.userAgent;
+  cart.load();
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
   if (route.query.mode) { tab.value = 'search'; void ps.restoreFromQuery(); }
@@ -426,8 +530,9 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
         </div>
         <button class="icon-button bell-button" :aria-label="locale === 'mg' ? 'Fampandrenesana' : 'Notifications'" @click="notify(locale === 'mg' ? 'Tsy misy vaovao amin’izao.' : 'Aucune nouvelle notification.')">♧<i></i></button>
       </template>
-      <h1 v-else class="screen-title">{{ screen === 'product' ? copy.detail : screen === 'estimate' ? copy.exampleQuote : tab === 'search' ? copy.searchTitle : tab === 'saved' ? copy.savedTitle : tab === 'orders' ? copy.orderTitle : copy.accountTitle }}</h1>
-      <div v-if="screen !== 'main'" class="app-bar-actions"><button class="icon-button" :aria-label="locale === 'mg' ? 'Zarao' : 'Partager'" @click="notify(locale === 'mg' ? 'Azo zaraina rehefa avoaka ny entana.' : 'Le partage sera disponible après publication.')">↗</button><button class="icon-button" :aria-label="locale === 'mg' ? 'Tiana' : 'Favori'" @click="notify(locale === 'mg' ? 'Voatahiry ao amin’ny lisitra demo.' : 'Ajouté aux favoris de démonstration.')">♡</button></div>
+      <h1 v-else class="screen-title">{{ screen === 'cart' ? (locale === 'mg' ? 'Harona' : 'Panier') : screen === 'shop' ? (locale === 'mg' ? 'Fivarotana' : 'Boutique') : screen === 'product' ? copy.detail : screen === 'estimate' ? copy.exampleQuote : tab === 'search' ? copy.searchTitle : tab === 'saved' ? copy.savedTitle : tab === 'orders' ? copy.orderTitle : copy.accountTitle }}</h1>
+      <div v-if="screen !== 'main' && screen !== 'cart'" class="app-bar-actions"><button class="icon-button" :aria-label="locale === 'mg' ? 'Zarao' : 'Partager'" @click="notify(locale === 'mg' ? 'Azo zaraina rehefa avoaka ny entana.' : 'Le partage sera disponible après publication.')">↗</button><button class="icon-button" :aria-label="locale === 'mg' ? 'Tiana' : 'Favori'" @click="notify(locale === 'mg' ? 'Voatahiry ao amin’ny lisitra demo.' : 'Ajouté aux favoris de démonstration.')">♡</button></div>
+      <button v-if="screen !== 'cart'" class="icon-button cart-button" :aria-label="locale === 'mg' ? `Harona, entana ${cart.count.value}` : `Panier, ${cart.count.value} article(s)`" @click="openCart"><span aria-hidden="true">🛒</span><b v-if="cart.count.value" class="cart-badge">{{ cart.count.value > 99 ? '99+' : cart.count.value }}</b></button>
     </header>
 
     <main class="app-content">
@@ -462,11 +567,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
         </section>
 
         <section v-if="usingDemo" class="demo-banner"><span class="demo-dot"></span><div><strong>{{ copy.demo }}</strong><p>{{ copy.demoNote }}</p></div></section>
-        <section class="link-actions" aria-label="Actions produit">
-          <div class="action-tile link-tile"><span class="action-icon">↗</span><strong>{{ copy.paste }}</strong><input v-model="linkInput" :placeholder="copy.linkHint" @keyup.enter="saveSourceLink"><button @click="saveSourceLink">{{ locale === 'mg' ? 'Tehirizo' : 'Continuer' }}</button></div>
-          <button class="action-tile photo-tile" @click="photoInput?.click()"><span class="action-icon">▧</span><strong>{{ copy.photo }}</strong><img v-if="photoPreview" :src="photoPreview" alt="Aperçu de la photo sélectionnée"><span v-else class="tile-subtext">{{ locale === 'mg' ? 'Ampidiro sary' : 'Ajouter une image' }}</span></button>
-          <input ref="photoInput" class="visually-hidden" type="file" accept="image/*" @change="handlePhoto">
-        </section>
+
 
         <section class="shortcut-section">
           <h2 class="section-title">{{ copy.shortcuts }}</h2>
@@ -481,7 +582,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
         <section class="group-banner"><div class="group-symbol">♧</div><div><strong>{{ copy.group }}</strong><p>{{ copy.groupText }}</p></div><span class="group-arrow">›</span></section>
 
         <section class="product-section"><div class="section-heading"><h2 class="section-title">{{ copy.popular }}</h2><button class="see-all" @click="openTab('search')">{{ copy.seeAll }} ›</button></div>
-          <div v-if="pending" class="inline-state">{{ locale === 'mg' ? 'Eo am-pamakiana…' : 'Chargement…' }}</div>
+          <div v-if="pending" class="inline-state search-loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Eo am-pamakiana…' : 'Chargement…' }}</div>
           <div v-else-if="filteredProducts.length" class="product-grid">
             <button v-for="product in filteredProducts.slice(0, 4)" :key="product.id" class="product-card" @click="openProduct(product)">
               <span v-if="product.isDemo" class="demo-chip">DEMO</span><span class="product-image" :class="`tone-${product.color}`"><span class="product-image-fallback">{{ product.icon }}</span><img v-if="product.imageUrl" :src="product.imageUrl" :alt="product.title" @load="markImageLoaded" @error="hideBrokenImage"></span>
@@ -522,7 +623,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
           </form>
 
           <p v-if="hioBuyError" class="search-feedback" role="status">{{ hioBuyError }}</p>
-          <div v-if="hioBuyBusy" class="inline-state search-loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Mitady ao amin’ny tsena…' : 'Recherche sur la marketplace…' }}</div>
+          <div v-if="hioBuyBusy" class="inline-state search-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Mitady ao amin’ny tsena…' : 'Recherche sur la marketplace…' }}</div><div v-if="hioBuyBusy" class="product-grid search-grid skeleton-grid" aria-hidden="true"><div v-for="n in 4" :key="n" class="skeleton-card"><span class="skeleton-image"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div></div>
 
           <section v-if="searched && searched.mode !== 'link' && !hioBuyBusy" class="results-bar">
             <div class="results-title">
@@ -556,7 +657,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
           <form class="search-form" @submit.prevent="loadSaved(true)"><input v-model="savedSearch" class="search-input" type="search" :placeholder="copy.searchTab"></form>
           <div v-if="savedItems.length" class="product-grid search-grid"><div v-for="product in savedItems" :key="product.id" class="product-wrap"><button type="button" class="product-card" @click="openSaved(product)"><span class="product-image"><img v-if="product.image" :src="product.image.storageUrl" :alt="product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage"></span><span class="product-content"><strong>{{ product.titleFr || product.title }}</strong><small>¥ {{ product.priceCny }} · {{ product.sourcePlatform }}</small><small v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</small></span></button></div></div>
           <p v-else-if="!savedBusy" class="empty-products">{{ copy.savedEmpty }}</p>
-          <p v-if="savedBusy" class="inline-state">…</p>
+          <p v-if="savedBusy" aria-live="polite" class="inline-state search-loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Eo am-pamakiana ny vokatra…' : 'Chargement des produits…' }}</p><div v-if="savedBusy && !savedItems.length" class="product-grid search-grid skeleton-grid" aria-hidden="true"><div v-for="n in 4" :key="n" class="skeleton-card"><span class="skeleton-image"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div></div>
           <button v-if="!savedBusy && savedPage < savedPages" class="primary-button" @click="loadSaved()">{{ copy.loadMore }}</button>
         </section>
       </template>
@@ -577,21 +678,61 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
       </template>
 
       <template v-else-if="screen === 'product' && selectedProduct">
-        <section class="detail-product"><div class="detail-image" :class="`tone-${selectedProduct.color}`"><span class="detail-image-fallback">{{ selectedProduct.icon }}</span><img v-if="currentProductImage" :src="currentProductImage" :alt="currentTitle" @load="markImageLoaded" @error="hideBrokenImage"><span class="image-count">{{ selectedImageIndex + 1 }} / {{ selectedProduct.imageUrls?.length || 1 }}</span></div>
-          <div v-if="(selectedProduct.imageUrls?.length || 0) > 1" class="detail-gallery"><button v-for="(image, index) in selectedProduct.imageUrls" :key="image" :class="{ active: selectedImageIndex === index }" @click="selectedImageIndex = index"><img :src="image" :alt="`${currentTitle} ${index + 1}`" @error="hideBrokenImage"></button></div>
-          <p v-if="detailBusy" class="inline-state" role="status">{{ locale === 'mg' ? 'Eo am-pamakiana ny antsipiriany feno…' : 'Chargement des détails complets…' }}</p>
+        <section class="detail-product"><div class="detail-image" :class="`tone-${selectedProduct.color}`"><span class="detail-image-fallback">{{ selectedProduct.icon }}</span><video v-if="selectedVideo" :key="selectedVideo" class="detail-video" :src="selectedVideo" :poster="selectedProduct.imageUrls?.[0]" controls playsinline preload="none" @error="videoFailed = true"></video><p v-if="selectedVideo && videoFailed" class="video-error" role="alert">{{ locale === 'mg' ? 'Tsy mety alefa ny horonantsary.' : 'La vidéo ne peut pas être lue.' }}</p><img v-else-if="currentProductImage" :src="currentProductImage" :alt="currentTitle" @load="markImageLoaded" @error="hideBrokenImage"><button v-if="!selectedVideo && selectedProduct.videoUrls?.length" type="button" class="video-badge" @click="showVideo(0)"><span aria-hidden="true">▶</span>{{ locale === 'mg' ? 'Horonantsary' : 'Vidéo' }}</button><span v-if="!selectedVideo" class="image-count">{{ selectedImageIndex + 1 }} / {{ selectedProduct.imageUrls?.length || 1 }}</span></div>
+          <div v-if="(selectedProduct.imageUrls?.length || 0) > 1 || selectedProduct.videoUrls?.length" class="detail-gallery"><button v-for="(video, index) in selectedProduct.videoUrls || []" :key="video" type="button" class="video-thumb" :class="{ active: selectedVideoIndex === index }" :aria-label="locale === 'mg' ? 'Hijery ny horonantsary' : 'Voir la vidéo'" @click="showVideo(index)"><img v-if="selectedProduct.imageUrls?.[0]" :src="selectedProduct.imageUrls[0]" alt="" @error="hideBrokenImage"><span aria-hidden="true">▶</span></button><button v-for="(image, index) in selectedProduct.imageUrls" :key="image" :class="{ active: selectedVideoIndex === null && selectedImageIndex === index }" @click="showImage(index)"><img :src="image" :alt="`${currentTitle} ${index + 1}`" @error="hideBrokenImage"></button></div>
+          <p v-if="detailBusy" class="inline-state search-loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Eo am-pamakiana ny antsipiriany feno…' : 'Chargement des détails complets…' }}</p>
           <div v-if="selectedProduct.isDemo" class="demo-detail-tag">{{ copy.demo }}</div><div class="detail-heading"><h2>{{ currentTitle }}</h2><p v-if="selectedProduct.titleOriginal" class="original-title">{{ selectedProduct.titleOriginal }}</p><p v-if="selectedProduct.isDemo">🌐 {{ locale === 'mg' ? 'Ohatra nadika avy amin’ny sinoa' : 'Exemple traduit du chinois' }}</p><div class="rating-row" v-if="selectedProduct.isDemo"><strong>★ {{ selectedProduct.rating }}</strong><span>({{ selectedProduct.reviews }} avis)</span><span class="sold-count">{{ selectedProduct.sold }} ventes</span></div></div>
           <div class="source-price"><span class="china-flag">🇨🇳</span><div><small>{{ copy.sourcePrice }}</small><strong>¥ {{ currentProductPrice }}</strong><small v-if="!selectedProduct.isDemo && rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(currentProductPrice) }} Ar</small></div><span v-if="selectedProduct.isDemo" class="demo-price">{{ selectedProduct.priceMGAExample }} Ar*</span></div>
           <div v-if="selectedProduct.isDemo && selectedProduct.swatches.length" class="option-section"><div class="option-label"><strong>{{ copy.color }}</strong><span>{{ selectedProduct.variants[selectedColor] }}</span></div><div class="swatch-row"><button v-for="(swatch, index) in selectedProduct.swatches" :key="swatch" :class="{ selected: selectedColor === index }" :style="{ '--swatch': swatch }" :aria-label="selectedProduct.variants[index]" @click="selectedColor = index"></button></div></div>
           <div v-if="selectedProduct.skuVariants?.length" class="option-section live-variants"><div class="option-label"><strong>{{ locale === 'mg' ? 'Safidio ny karazany' : 'Variantes disponibles' }}</strong><span>{{ selectedProduct.skuVariants.length }}</span></div><div class="live-variant-list"><button v-for="(variant, index) in selectedProduct.skuVariants" :key="variant.id || index" :class="{ selected: selectedVariantIndex === index, unavailable: variant.stock === 0 }" :disabled="variant.stock === 0" @click="selectedVariantIndex = index"><img v-if="variant.image" :src="variant.image" :alt="variant.label" @error="hideBrokenImage"><span>{{ variant.label }}</span><small v-if="variant.price">¥ {{ variant.price }}</small><small v-if="variant.stock !== undefined">{{ locale === 'mg' ? 'Tahiry' : 'Stock' }}: {{ variant.stock }}</small></button></div></div>
-          <div v-if="selectedProduct.attributeDetails?.length || selectedProduct.sellerName || selectedProduct.minimumOrder" class="product-facts"><h3>{{ locale === 'mg' ? 'Antsipirian’ny vokatra' : 'Informations produit' }}</h3><p v-if="selectedProduct.sellerName"><strong>{{ locale === 'mg' ? 'Mpivarotra' : 'Vendeur' }} :</strong> {{ selectedProduct.sellerName }}</p><p v-if="selectedProduct.brand"><strong>{{ locale === 'mg' ? 'Marika' : 'Marque' }} :</strong> {{ selectedProduct.brand }}</p><p v-if="selectedProduct.shippingFrom"><strong>{{ locale === 'mg' ? 'Alefa avy any' : 'Expédié depuis' }} :</strong> {{ selectedProduct.shippingFrom }}</p><p v-if="selectedProduct.minimumOrder"><strong>{{ locale === 'mg' ? 'Kaomandy farany ambany' : 'Commande minimale' }} :</strong> {{ selectedProduct.minimumOrder }}</p><p v-if="selectedProduct.stock !== undefined"><strong>{{ locale === 'mg' ? 'Tahiry' : 'Stock' }} :</strong> {{ selectedProduct.stock }}</p><ul v-if="selectedProduct.attributeDetails?.length"><li v-for="attribute in selectedProduct.attributeDetails" :key="attribute">{{ attribute }}</li></ul><a v-if="selectedProduct.sourceUrl" :href="selectedProduct.sourceUrl" target="_blank" rel="noopener noreferrer">{{ locale === 'mg' ? 'Hijery amin’ny mpamatsy' : 'Voir chez le fournisseur' }} ↗</a></div>
+          <div v-if="selectedProduct.attributeDetails?.length || selectedProduct.sellerName || selectedProduct.minimumOrder" class="product-facts"><h3>{{ locale === 'mg' ? 'Antsipirian’ny vokatra' : 'Informations produit' }}</h3><p v-if="selectedProduct.sellerName"><strong>{{ locale === 'mg' ? 'Mpivarotra' : 'Vendeur' }} :</strong> {{ selectedProduct.sellerName }}</p><p v-if="selectedProduct.brand"><strong>{{ locale === 'mg' ? 'Marika' : 'Marque' }} :</strong> {{ selectedProduct.brand }}</p><p v-if="selectedProduct.shippingFrom"><strong>{{ locale === 'mg' ? 'Alefa avy any' : 'Expédié depuis' }} :</strong> {{ selectedProduct.shippingFrom }}</p><p v-if="selectedProduct.minimumOrder"><strong>{{ locale === 'mg' ? 'Kaomandy farany ambany' : 'Commande minimale' }} :</strong> {{ selectedProduct.minimumOrder }}</p><p v-if="selectedProduct.stock !== undefined"><strong>{{ locale === 'mg' ? 'Tahiry' : 'Stock' }} :</strong> {{ selectedProduct.stock }}</p><ul v-if="selectedProduct.attributeDetails?.length"><li v-for="attribute in selectedProduct.attributeDetails" :key="attribute">{{ attribute }}</li></ul><a v-if="supplierLink" class="supplier-app-link" :href="supplierLink.href" :target="supplierLink.href.startsWith('intent:') ? undefined : '_blank'" rel="noopener noreferrer"><span class="supplier-app-icon" aria-hidden="true">{{ supplierLink.app === '1688' ? '1688' : '淘' }}</span>{{ supplierLink.opensApp ? (locale === 'mg' ? `Sokafy ao amin’ny app ${supplierLink.app === '1688' ? '1688' : 'Taobao'}` : `Ouvrir dans l’app ${supplierLink.app === '1688' ? '1688' : 'Taobao'}`) : (locale === 'mg' ? 'Hijery amin’ny mpamatsy' : 'Voir chez le fournisseur') }} ↗</a><a v-else-if="selectedProduct.sourceUrl" :href="selectedProduct.sourceUrl" target="_blank" rel="noopener noreferrer">{{ locale === 'mg' ? 'Hijery amin’ny mpamatsy' : 'Voir chez le fournisseur' }} ↗</a><button v-if="canOpenShop" type="button" class="shop-items-button" @click="openShop"><span aria-hidden="true">店</span>{{ locale === 'mg' ? 'Hijery ny vokatra rehetra ao amin’ny fivarotana' : 'Voir les produits de la boutique' }}<span aria-hidden="true">›</span></button></div>
           <div v-if="selectedProduct.isDemo && selectedProduct.sizes.length > 1" class="option-section"><div class="option-label"><strong>{{ copy.size }}</strong><span>{{ selectedProduct.sizes[selectedSize] }}</span></div><div class="size-row"><button v-for="(size, index) in selectedProduct.sizes" :key="size" :class="{ selected: selectedSize === index }" @click="selectedSize = index">{{ size }}</button></div></div>
-          <div class="quantity-row"><strong>{{ copy.qty }}</strong><div class="quantity-control"><button :disabled="quantity <= 1" @click="quantity = Math.max(1, quantity - 1)">−</button><span>{{ quantity }}</span><button @click="quantity = Math.min(99, quantity + 1)">+</button></div></div>
+          <div class="quantity-row"><strong>{{ copy.qty }}<small v-if="minQuantity > 1" class="min-order">{{ locale === 'mg' ? `Farafahakeliny ${minQuantity}` : `Minimum ${minQuantity}` }}</small></strong><div class="quantity-control"><button :disabled="quantity <= minQuantity" :aria-label="locale === 'mg' ? 'Ahena' : 'Diminuer'" @click="quantity = Math.max(minQuantity, quantity - 1)">−</button><span>{{ quantity }}</span><button :disabled="quantity >= 999" :aria-label="locale === 'mg' ? 'Ampitomboina' : 'Augmenter'" @click="quantity = Math.min(999, quantity + 1)">+</button></div></div><button v-if="canAddToCart" type="button" class="estimate-link" @click="screen = 'estimate'">{{ copy.calculate }} →</button>
           <p class="detail-description">{{ locale === 'mg' ? selectedProduct.descriptionMg : selectedProduct.description }}</p>
           <p v-if="selectedProduct.isDemo" class="demo-footnote">* {{ copy.nonbinding }}</p>
         </section>
       </template>
 
+      <template v-else-if="screen === 'cart'">
+        <section class="search-page cart-screen">
+          <div v-if="!cart.lines.value.length" class="cart-empty"><span aria-hidden="true">🛒</span><h2>{{ locale === 'mg' ? 'Foana ny haronanao' : 'Votre panier est vide' }}</h2><p>{{ locale === 'mg' ? 'Mitadiava vokatra ary tsindrio « Ampidiro ao anaty harona ».' : 'Cherchez un produit et touchez « Ajouter au panier ».' }}</p><button type="button" class="primary-button" @click="screen = 'main'; openTab('search')">{{ locale === 'mg' ? 'Hitady vokatra' : 'Rechercher un produit' }}</button></div>
+          <template v-else>
+            <p class="cart-count">{{ locale === 'mg' ? `Entana ${cart.count.value} · vokatra ${cart.lines.value.length}` : `${cart.count.value} article${cart.count.value > 1 ? 's' : ''} · ${cart.lines.value.length} produit${cart.lines.value.length > 1 ? 's' : ''}` }}</p>
+            <article v-for="line in cart.lines.value" :key="line.key" class="cart-line">
+              <span class="cart-thumb"><img v-if="line.image" :src="line.image" :alt="line.title" loading="lazy" @error="hideBrokenImage"><span v-else aria-hidden="true">📦</span></span>
+              <div class="cart-line-body">
+                <strong class="cart-line-title">{{ line.title }}</strong>
+                <small v-if="line.skuLabel" class="cart-line-sku">{{ line.skuLabel }}</small>
+                <small class="cart-line-unit">¥ {{ formatCny(line.unitPriceCny) }} · {{ line.platform === '1688' ? '1688' : 'Taobao' }}</small>
+                <div class="cart-line-foot">
+                  <div class="quantity-control cart-qty"><button :disabled="line.quantity <= (line.minOrder || 1)" :aria-label="locale === 'mg' ? 'Ahena' : 'Diminuer'" @click="cart.setQuantity(line.key, line.quantity - 1)">−</button><span>{{ line.quantity }}</span><button :disabled="line.quantity >= cart.maxQuantity" :aria-label="locale === 'mg' ? 'Ampitomboina' : 'Augmenter'" @click="cart.setQuantity(line.key, line.quantity + 1)">+</button></div>
+                  <div class="cart-line-total"><strong>¥ {{ formatCny(centsToString(cart.lineTotalCents(line))) }}</strong><small v-if="mgaFromCents(cart.lineTotalCents(line))">≈ {{ mgaFromCents(cart.lineTotalCents(line)) }} Ar</small></div>
+                </div>
+              </div>
+              <button type="button" class="cart-remove" :aria-label="locale === 'mg' ? 'Esory' : 'Retirer'" @click="cart.remove(line.key)">×</button>
+            </article>
+            <section class="cart-summary">
+              <div><span>{{ locale === 'mg' ? 'Totaliny (CNY)' : 'Sous-total (CNY)' }}</span><strong>¥ {{ formatCny(cartSubtotal) }}</strong></div>
+              <div v-if="mgaFromCents(cart.subtotalCents.value)"><span>{{ locale === 'mg' ? 'Tombana amin’ny Ariary' : 'Estimation en Ariary' }}</span><strong>≈ {{ mgaFromCents(cart.subtotalCents.value) }} Ar</strong></div>
+              <p>ⓘ {{ locale === 'mg' ? 'Vidiny tombana ihany. Hojerena indray ny vidiny marina alohan’ny hanaovana kaomandy. Tsy tafiditra ny saran’ny serivisy sy ny fandefasana.' : 'Prix indicatifs, vérifiés avant commande. Frais de service et livraison non inclus.' }}</p>
+              <p class="cart-device-note">{{ locale === 'mg' ? 'Voatahiry amin’ity fitaovana ity ihany ny harona.' : 'Le panier est enregistré sur cet appareil uniquement.' }}</p>
+            </section>
+          </template>
+        </section>
+      </template>
+      <template v-else-if="screen === 'shop' && shopSeller">
+        <section class="search-page shop-screen">
+          <div class="shop-head"><span class="shop-avatar" aria-hidden="true">店</span><div><h2>{{ shopSeller.name || (locale === 'mg' ? 'Fivarotana 1688' : 'Boutique 1688') }}</h2><p v-if="!shopBusy && !shopError">{{ locale === 'mg' ? `Vokatra ${shopTotal} ao amin’ny fivarotana` : `${shopTotal} produit${shopTotal > 1 ? 's' : ''} dans cette boutique` }}</p></div></div>
+          <div class="sort-chips shop-sort" role="group" :aria-label="locale === 'mg' ? 'Filaharana' : 'Trier'"><button v-for="option in [{ value: '', fr: 'Pertinence', mg: 'Mifanaraka' }, { value: 'PRICE_ASC', fr: 'Prix ↑', mg: 'Vidiny ↑' }, { value: 'PRICE_DESC', fr: 'Prix ↓', mg: 'Vidiny ↓' }]" :key="option.value" type="button" :class="{ active: shopSort === option.value }" :aria-pressed="shopSort === option.value" :disabled="shopBusy" @click="setShopSort(option.value as any)">{{ locale === 'mg' ? option.mg : option.fr }}</button></div>
+          <p v-if="shopBusy" class="inline-state search-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>{{ locale === 'mg' ? 'Eo am-pamakiana ny vokatry ny fivarotana…' : 'Chargement des produits de la boutique…' }}</p>
+          <div v-if="shopBusy" class="product-grid search-grid skeleton-grid" aria-hidden="true"><div v-for="n in 4" :key="n" class="skeleton-card"><span class="skeleton-image"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div></div>
+          <p v-else-if="shopError" class="search-feedback" role="alert">{{ shopError }} <button type="button" class="shop-retry" @click="loadShop()">{{ locale === 'mg' ? 'Andramo indray' : 'Réessayer' }}</button></p>
+          <div v-else-if="shopItems.length" class="product-grid search-grid"><div v-for="product in shopItems" :key="product.id" class="product-wrap"><button class="product-card" @click="openShopProduct(product)"><span v-if="product.isDemo" class="demo-chip">DEMO</span><span class="product-image" :class="`tone-${product.color}`"><span class="product-image-fallback">{{ product.icon }}</span><img v-if="product.imageUrl" :src="product.imageUrl" :alt="product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage"></span><span class="product-content"><strong>{{ locale === 'mg' ? product.titleMg : product.title }}</strong><small>¥ {{ product.priceCny }} · {{ product.sourcePlatform }}</small><small v-if="!product.isDemo && rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(product.priceCny) }} Ar</small><span v-if="product.isDemo" class="stars">★ {{ product.rating }} <i>({{ product.reviews }})</i></span></span></button><button v-if="!product.isDemo" type="button" class="fav-btn" :class="{ on: isFav(product) }" :aria-pressed="isFav(product)" aria-label="Favori" @click.stop="toggleFav(product)">{{ isFav(product) ? '♥' : '♡' }}</button></div></div>
+          <p v-else class="empty-products">{{ locale === 'mg' ? 'Tsy misy vokatra hita ao amin’ity fivarotana ity.' : 'Aucun produit trouvé dans cette boutique.' }}</p>
+          <button v-if="!shopBusy && !shopError && shopHasNext" type="button" class="primary-button shop-more" :disabled="shopMoreBusy" @click="loadShop(true)"><span v-if="shopMoreBusy" class="spinner" aria-hidden="true"></span>{{ shopMoreBusy ? (locale === 'mg' ? 'Eo am-pamakiana…' : 'Chargement…') : copy.loadMore }}</button>
+          <p v-if="!shopBusy && shopItems.length && !shopHasNext && shopTotal > 20" class="shop-end">{{ locale === 'mg' ? `Vokatra ${shopItems.length} voaseho` : `${shopItems.length} produits affichés` }}</p>
+        </section>
+      </template>
       <template v-else-if="screen === 'estimate' && selectedProduct">
         <section class="estimate-page"><article class="estimate-product"><span class="estimate-thumb" :class="`tone-${selectedProduct.color}`">{{ selectedProduct.icon }}</span><div><strong>{{ locale === 'mg' ? selectedProduct.titleMg : selectedProduct.title }}</strong><small>{{ selectedProduct.variants[selectedColor] || selectedProduct.category }} · {{ copy.qty }}: 1</small><small>¥ {{ selectedProduct.priceCny }}</small></div></article>
           <div v-if="selectedProduct.isDemo && demoQuote" class="estimate-lines"><h2>{{ copy.exampleQuote }}</h2><div><span>{{ copy.productPrice }}</span><strong>{{ demoQuote[0] }} Ar</strong></div><div><span>{{ copy.chinaShipping }}</span><strong>{{ demoQuote[1] }} Ar</strong></div><div><span>{{ copy.serviceFee }}</span><strong>{{ demoQuote[2] }} Ar</strong></div><div><span>{{ copy.intlShipping }}</span><strong>{{ demoQuote[3] }} Ar</strong></div><div class="estimate-total"><span>{{ copy.total }}</span><strong>≈ {{ demoQuote[4] }} Ar</strong></div><p class="estimate-warning">ⓘ {{ copy.nonbinding }}</p><button class="primary-button" disabled>{{ copy.continue }}</button></div>
@@ -607,8 +748,9 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
       <button :class="{ active: tab === 'orders' }" @click="openTab('orders')"><span>⬡</span><small>{{ copy.orders }}</small></button>
       <button :class="{ active: tab === 'account' }" @click="openTab('account')"><span>♙</span><small>{{ copy.account }}</small></button>
     </nav>
-    <div v-else-if="screen === 'product'" class="bottom-action"><div><small>{{ copy.sourcePrice }}</small><strong>¥ {{ currentProductPrice }}</strong></div><button class="primary-button" @click="screen = 'estimate'">{{ copy.calculate }} <span>→</span></button></div>
-    <div v-else class="bottom-action estimate-bottom"><span class="demo-footer-note">{{ copy.nonbinding }}</span><button class="primary-button" @click="goBack">{{ copy.back }}</button></div>
+    <div v-else-if="screen === 'product'" class="bottom-action"><div><small>{{ copy.sourcePrice }}</small><strong>¥ {{ currentProductPrice }}</strong></div><button v-if="canAddToCart" class="primary-button add-cart-button" :disabled="currentSkuVariant?.stock === 0" @click="addToCart"><span aria-hidden="true">🛒</span>{{ locale === 'mg' ? 'Ampidiro ao anaty harona' : 'Ajouter au panier' }}</button><button v-else class="primary-button" @click="screen = 'estimate'">{{ copy.calculate }} <span>→</span></button></div>
+    <div v-else-if="screen === 'cart' && cart.lines.value.length" class="bottom-action cart-bottom"><div><small>{{ locale === 'mg' ? 'Totaliny (tombana)' : 'Sous-total indicatif' }}</small><strong>¥ {{ formatCny(cartSubtotal) }}</strong></div><button class="primary-button" disabled>{{ locale === 'mg' ? 'Hanafatra · tsy ho ela' : 'Commander · bientôt' }}</button></div>
+    <div v-else-if="screen === 'estimate'" class="bottom-action estimate-bottom"><span class="demo-footer-note">{{ copy.nonbinding }}</span><button class="primary-button" @click="goBack">{{ copy.back }}</button></div>
     <Transition name="toast"><div v-if="toast" class="toast-message" role="status">{{ toast }}</div></Transition>
   </div>
 </template>
