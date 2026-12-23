@@ -25,3 +25,4 @@ export class GoogleExchangeDto {
   @ApiProperty({ writeOnly: true, description: 'One-time code from the #code= fragment, valid 60 seconds.' }) @IsString() @Length(32, 128) code!: string;
   @ApiPropertyOptional({ enum: ['mobile', 'desktop'] }) @IsOptional() @IsEnum(['mobile', 'desktop']) client?: 'mobile' | 'desktop';
 }
+export class FacebookDataDeletionDto { @ApiProperty({ description: 'signed_request posted by Meta' }) @IsString() @MaxLength(4096) signed_request!: string; }

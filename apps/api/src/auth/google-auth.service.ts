@@ -123,7 +123,7 @@ export class GoogleAuthService {
 
   private async claimState(state: string, client: GoogleClient) {
     const pending = state ? await this.prisma.oAuthLoginState.findUnique({ where: { stateHash: sha256(state) } }) : null;
-    if (!pending || pending.usedAt || pending.expiresAt <= new Date() || pending.client !== toClientApp(client)) throw new GoogleLoginFailure('state_invalid', 'unknown or expired state');
+    if (!pending || pending.provider !== IdentityProvider.GOOGLE || pending.usedAt || pending.expiresAt <= new Date() || pending.client !== toClientApp(client)) throw new GoogleLoginFailure('state_invalid', 'unknown or expired state');
     const claimed = await this.prisma.oAuthLoginState.updateMany({ where: { id: pending.id, usedAt: null }, data: { usedAt: new Date() } });
     if (claimed.count !== 1) throw new GoogleLoginFailure('state_invalid', 'state already used');
     return pending;

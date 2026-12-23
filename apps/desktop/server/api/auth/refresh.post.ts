@@ -1,7 +1,8 @@
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
   const refreshToken = getCookie(event, 'mada_refresh');
-  if (!refreshToken) throw createError({ statusCode: 401, statusMessage: 'Session expired' });
+  // Not signed in is a normal state on the desktop site: answer without an error so the console stays clean.
+  if (!refreshToken) return { success: false, data: null };
   const locale = getHeader(event, 'x-locale') === 'mg' ? 'mg' : 'fr';
   const result = await $fetch<{ success: boolean; data: { accessToken: string; refreshToken: string; expiresIn: number } }>(
     `${config.apiBaseUrl}/auth/refresh`,
