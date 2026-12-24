@@ -425,6 +425,7 @@ model User {
   verifiedProducts        Product[]                @relation("ProductVerifiedBy")
   requestedImports        ProductImport[]          @relation("ProductImportRequestedBy")
   cart                    Cart?
+  savedProducts           SavedProduct[]
   orders                  Order[]                  @relation("OrderCustomer")
   assignedOrderItems      OrderItem[]              @relation("OrderItemPurchasingAgent")
   orderStatusChanges      OrderStatusHistory[]     @relation("OrderStatusChangedBy")
@@ -949,6 +950,7 @@ model Order {
   serviceFeeMga           Decimal            @map("service_fee_mga") @db.Decimal(16, 2)
   estimatedShippingMga    Decimal?           @map("estimated_shipping_mga") @db.Decimal(16, 2)
   confirmedShippingMga    Decimal?           @map("confirmed_shipping_mga") @db.Decimal(16, 2)
+  transportMode           String?            @map("transport_mode") @db.VarChar(8)
   exchangeRateUsed        Decimal            @map("exchange_rate_used") @db.Decimal(18, 8)
   deliveryAddressSnapshot Json               @map("delivery_address_snapshot")
   priceQuoteId            String?            @unique @map("price_quote_id") @db.Uuid
@@ -1027,7 +1029,7 @@ model OrderStatusHistory {
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  changedBy User? @relation("OrderStatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  changedBy User? @relation("OrderStatusChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
 
   @@index([orderId, createdAt])
   @@index([toStatus, createdAt])
@@ -1281,7 +1283,7 @@ model FinancialLedgerEntry {
   order     Order?   @relation(fields: [orderId], references: [id], onDelete: Restrict)
   payment   Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
   refund    Refund?  @relation(fields: [refundId], references: [id], onDelete: Restrict)
-  createdBy User?    @relation("LedgerEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy User?    @relation("LedgerEntryCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
 
   @@index([journalGroupId])
   @@index([accountCode, currencyCode, postedAt])
@@ -1460,7 +1462,7 @@ model WarehouseEvent {
   createdAt  DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
 
   package WarehousePackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  actor   User?            @relation("WarehouseEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actor   User?            @relation("WarehouseEventActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([packageId, createdAt])
   @@index([eventType, createdAt])
@@ -1698,7 +1700,7 @@ model AuditLog {
   requestId   String?   @map("request_id") @db.VarChar(80)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  actor User? @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actor User? @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([entityType, entityId, createdAt(sort: Desc)])
   @@index([actorId, createdAt(sort: Desc)])
@@ -1761,4 +1763,68 @@ model WebhookEvent {
   @@index([status, receivedAt])
   @@index([integrationId, receivedAt])
   @@map("webhook_events")
+}
+
+enum SearchCaptureStatus {
+  PENDING
+  DONE
+  FAILED
+}
+
+model SavedProduct {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  platform          SourcePlatform
+  externalProductId String         @map("external_product_id") @db.VarChar(120)
+  title             String         @db.VarChar(500)
+  priceCny          Decimal?       @map("price_cny") @db.Decimal(12, 2)
+  imageUrl          String?        @map("image_url")
+  sourceUrl         String?        @map("source_url")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform, externalProductId])
+  @@index([userId, createdAt])
+  @@map("saved_products")
+}
+
+model SearchCapture {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  keyword           String              @db.VarChar(300)
+  platform          SourcePlatform
+  externalProductId String              @map("external_product_id") @db.VarChar(120)
+  title             String              @db.VarChar(500)
+  priceCny          Decimal             @default(0) @map("price_cny") @db.Decimal(12, 2)
+  imageUrls         Json                @default("[]") @map("image_urls")
+  sourceUrl         String              @map("source_url")
+  status            SearchCaptureStatus @default(PENDING)
+  attempts          Int                 @default(0)
+  lastError         String?             @map("last_error")
+  productId         String?             @map("product_id") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt       DateTime?           @map("processed_at") @db.Timestamptz(3)
+
+  @@unique([platform, externalProductId])
+  @@index([status, createdAt])
+  @@map("search_captures")
+}
+
+model ShippingCategoryTariff {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  code              String   @unique @db.VarChar(60)
+  name              String   @db.VarChar(120)
+  seaRateCnyPerM3   Decimal  @default(2800) @map("sea_rate_cny_per_m3") @db.Decimal(12, 2)
+  airRateMgaPerKg   Decimal  @default(80000) @map("air_rate_mga_per_kg") @db.Decimal(14, 2)
+  defaultWeightKg   Decimal  @default(0.5) @map("default_weight_kg") @db.Decimal(10, 3)
+  defaultVolumeM3   Decimal  @default(0.005) @map("default_volume_m3") @db.Decimal(10, 5)
+  seaDaysMin        Int      @default(60) @map("sea_days_min")
+  seaDaysMax        Int      @default(75) @map("sea_days_max")
+  airDaysMin        Int      @default(10) @map("air_days_min")
+  airDaysMax        Int      @default(15) @map("air_days_max")
+  isDefault         Boolean  @default(false) @map("is_default")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("shipping_category_tariffs")
 }

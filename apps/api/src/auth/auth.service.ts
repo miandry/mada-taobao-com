@@ -169,9 +169,6 @@ export class AuthService {
       if (update.count !== 1) throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });
       await tx.userSession.update({ where: { id: current.sessionId }, data: { lastActiveAt: now } });
       return true;
-    }).catch(async (error) => {
-      if (error instanceof UnauthorizedException) await this.prisma.userSession.updateMany({ where: { id: current.sessionId, revokedAt: null }, data: { revokedAt: new Date(), revokeReason: 'refresh_token_reuse' } });
-      throw error;
     });
     if (!rotated) throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });
     return { accessToken: await this.issueAccessToken(current.userId, current.sessionId), refreshToken: nextToken, expiresIn: ACCESS_TTL_SECONDS };
@@ -182,6 +179,44 @@ export class AuthService {
       await tx.userSession.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date(), revokeReason: 'logout' } });
       await tx.refreshToken.updateMany({ where: { sessionId, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.auditLog.create({ data: { actorId: userId, action: 'AUTH_LOGOUT', entityType: 'UserSession', entityId: sessionId } });
+    });
+  }
+
+  async logoutWithRefreshToken(refreshToken: string) {
+    this.getRefreshTokenSecretReady();
+
+    const tokenHash = this.hashRefreshToken(refreshToken);
+    const current = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash },
+      select: { userId: true, sessionId: true },
+    });
+
+    // Réponse idempotente : ne révèle pas si le token existe.
+    if (!current) return;
+
+    await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
+
+      const revoked = await tx.userSession.updateMany({
+        where: { id: current.sessionId, userId: current.userId, revokedAt: null },
+        data: { revokedAt: now, revokeReason: 'logout' },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: { sessionId: current.sessionId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+
+      if (revoked.count === 1) {
+        await tx.auditLog.create({
+          data: {
+            actorId: current.userId,
+            action: 'AUTH_LOGOUT',
+            entityType: 'UserSession',
+            entityId: current.sessionId,
+          },
+        });
+      }
     });
   }
 

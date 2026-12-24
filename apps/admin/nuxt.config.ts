@@ -2,6 +2,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-14',
   devtools: { enabled: false },
   runtimeConfig: {
+    adminOrigins: (
+      process.env.NUXT_ADMIN_ORIGINS ??
+      (process.env.NODE_ENV === 'production'
+        ? 'https://admin.mada-taobao.com'
+        : 'http://127.0.0.1:3003,http://localhost:3003')
+    )
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
     apiBaseUrl: process.env.NUXT_API_BASE_URL ?? 'http://localhost:3000/api/v1',
     public: {
       storefrontUrl: process.env.NUXT_PUBLIC_STOREFRONT_URL ?? 'http://127.0.0.1:3001',

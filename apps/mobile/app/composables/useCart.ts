@@ -14,6 +14,8 @@ export type CartLine = {
   quantity: number;
   minOrder?: number;
   sourceUrl?: string;
+  weightKg?: number; // per piece, from the product detail
+  volumeM3?: number; // per piece
   addedAt: number;
 };
 export type CartInput = Omit<CartLine, 'key' | 'addedAt' | 'unitPriceCny' | 'quantity'> & { unitPriceCny: string | number; quantity: number };
@@ -48,6 +50,8 @@ function clampQuantity(value: unknown, min = 1) {
   return Math.min(MAX_QUANTITY, Math.max(min, Number.isFinite(number) ? number : min));
 }
 
+const pos = (v: unknown, max: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= max ? n : undefined; };
+
 function normalize(raw: any): CartLine | null {
   if (!raw || typeof raw !== 'object') return null;
   const platform: CartPlatform | null = raw.platform === '1688' ? '1688' : raw.platform === 'taobao' ? 'taobao' : null;
@@ -67,6 +71,7 @@ function normalize(raw: any): CartLine | null {
     quantity: clampQuantity(raw.quantity, minOrder ?? 1),
     minOrder,
     sourceUrl: safeUrl(raw.sourceUrl),
+    weightKg: pos(raw.weightKg, 60), volumeM3: pos(raw.volumeM3, 0.3),
     addedAt: Number.isFinite(Number(raw.addedAt)) ? Number(raw.addedAt) : Date.now(),
   };
 }
@@ -109,6 +114,7 @@ export function useCart() {
     if (existing) {
       existing.quantity = clampQuantity(existing.quantity + line.quantity, existing.minOrder ?? 1);
       existing.unitPriceCny = line.unitPriceCny;
+      existing.weightKg = line.weightKg; existing.volumeM3 = line.volumeM3;
     } else {
       if (lines.value.length >= MAX_LINES) return false;
       lines.value = [line, ...lines.value];

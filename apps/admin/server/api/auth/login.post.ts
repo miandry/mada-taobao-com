@@ -1,4 +1,5 @@
 export default defineEventHandler(async (event) => {
+  assertAdminOrigin(event);
   const config = useRuntimeConfig(event);
   const body = await readBody<{ identifier: string; password: string }>(event);
   const locale = getHeader(event, 'x-locale') === 'mg' ? 'mg' : 'fr';

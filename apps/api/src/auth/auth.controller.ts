@@ -79,6 +79,14 @@ export class AuthController {
   @Post('logout') @HttpCode(HttpStatus.OK) @ApiBearerAuth() @UseGuards(AccessTokenGuard)
   async logout(@CurrentUser() user: AuthenticatedUser) { await this.auth.logout(user.id, user.sessionId); return success(null, 'loggedOut'); }
 
+  @Post('logout-refresh')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async logoutWithRefreshToken(@Body() dto: RefreshDto) {
+    await this.auth.logoutWithRefreshToken(dto.refreshToken);
+    return success(null, 'loggedOut');
+  }
+
   @Post('verify') @HttpCode(HttpStatus.OK) @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async verify(@Body() dto: TokenDto) { await this.auth.verifyAccount(dto.token); return success(null, 'verificationAccepted'); }
 

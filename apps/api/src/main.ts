@@ -22,8 +22,10 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('MadaTaobao API')
     .setDescription(`Bilingual REST API. Locale selection order: X-Locale, authenticated user preference, Accept-Language, then French.\n\nFrench error example: {"success":false,"code":"AUTH_INVALID_CREDENTIALS","message":"Identifiants incorrects.","locale":"fr"}\n\nMalagasy error example (send X-Locale: mg): {"success":false,"code":"AUTH_INVALID_CREDENTIALS","message":"Tsy marina ny mombamomba ny fidirana.","locale":"mg"}`)
     .setVersion('1.0').addBearerAuth().build());
-  SwaggerModule.setup('docs', app, document);
+  if (process.env.NODE_ENV !== 'production') {
+    SwaggerModule.setup('docs', app, document);
+  }
   app.enableShutdownHooks();
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 3000, '127.0.0.1');
 }
 await bootstrap();
