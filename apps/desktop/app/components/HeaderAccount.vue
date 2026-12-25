@@ -22,6 +22,8 @@ onBeforeUnmount(() => { document.removeEventListener('click', onDocumentClick); 
       <div v-if="open" class="account-menu" role="menu">
         <p class="account-menu-state">{{ fr ? 'Connecté' : 'Tafiditra' }}</p>
         <NuxtLink role="menuitem" to="/panier" @click="open = false">{{ fr ? 'Mon panier' : 'Ny haronako' }}</NuxtLink>
+        <NuxtLink role="menuitem" to="/commandes" @click="open = false">{{ fr ? 'Mes commandes' : 'Ny kaomandiko' }}</NuxtLink>
+        <a v-if="auth.isAdmin.value" role="menuitem" href="https://admin.mada-taobao.com" target="_blank" rel="noopener" @click="open = false">⚙ Administration</a>
         <button type="button" role="menuitem" @click="signOut">{{ fr ? 'Se déconnecter' : 'Hivoaka' }}</button>
       </div>
     </template>

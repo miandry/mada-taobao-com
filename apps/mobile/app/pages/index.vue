@@ -3,7 +3,7 @@ import { demoOrder, demoProducts, type DemoProduct } from '../data/demoProducts'
 
 type Locale = 'fr' | 'mg';
 type Tab = 'home' | 'search' | 'saved' | 'orders' | 'account';
-type Screen = 'main' | 'product' | 'estimate' | 'shop' | 'cart' | 'order' | 'info' | 'payment' | 'done';
+type Screen = 'main' | 'product' | 'estimate' | 'shop' | 'cart' | 'order' | 'info' | 'payment' | 'done' | 'orderDetail';
 type AppProduct = DemoProduct & { isDemo: boolean; providerProduct?: boolean; imageUrl?: string; imageUrls?: string[]; sku?: string; sourceUrl?: string; titleOriginal?: string; sellerName?: string; sellerId?: string; videoUrls?: string[]; brand?: string; shippingFrom?: string; stock?: number; minimumOrder?: number; attributeDetails?: string[]; skuVariants?: Array<{ id: string; label: string; price?: string; stock?: number; image?: string; weightKg?: number; volumeM3?: number }>; weightKg?: number; volumeM3?: number };
 type HioBuyItem = { id: string; channel: '1688' | 'taobao'; source_product_id: string; source_url?: string; title?: { original?: string; translated?: string }; price?: { original_amount?: number; display_amount?: number; promotion_amount?: number; original_currency?: string }; image?: string; seller?: { name?: string } };
 type CatalogResponse = { success: boolean; unavailable?: boolean; data?: { items: Array<{
@@ -15,7 +15,7 @@ const locale = useState<Locale>('mada-locale', () => 'fr');
 const accessToken = useState<string>('mada-mobile-access-token', () => '');
 const tab = ref<Tab>('search');
 const menuOpen = ref(false);
-const screenTitle = computed(() => screen === 'order' ? (locale === 'mg' ? 'Kaomandy' : 'Commande') : screen === 'cart' ? (locale === 'mg' ? 'Harona' : 'Panier') : screen === 'shop' ? (locale === 'mg' ? 'Fivarotana' : 'Boutique') : screen === 'product' ? copy.detail : screen === 'estimate' ? copy.exampleQuote : tab === 'search' ? copy.searchTitle : tab === 'saved' ? copy.savedTitle : tab === 'orders' ? copy.orderTitle : copy.accountTitle);
+const screenTitle = computed(() => screen === 'order' ? (locale === 'mg' ? 'Kaomandy' : 'Commande') : screen === 'cart' ? (locale === 'mg' ? 'Harona' : 'Panier') : screen === 'shop' ? (locale === 'mg' ? 'Fivarotana' : 'Boutique') : screen === 'product' ? copy.detail : screen === 'estimate' ? copy.exampleQuote : screen === 'orderDetail' ? (locale === 'mg' ? 'Antsipiriany kaomandy' : 'Détail commande') : tab === 'search' ? copy.searchTitle : tab === 'saved' ? copy.savedTitle : tab === 'orders' ? copy.orderTitle : copy.accountTitle);
 function goMenu(t: Tab | 'cart') { menuOpen.value = false; if (t === 'cart') openCart(); else openTab(t); }
 const screen = ref<Screen>('main');
 const route = useRoute();
@@ -59,7 +59,7 @@ function startOrder() {
   void loadShipEstimate();
 }
 const placingOrder = ref(false);
-type ShipEst = { weightKg: number; volumeM3: number; fromProduct?: number; usedDefaults?: number; sea: { costMga: number; daysMin: number; daysMax: number }; air: { costMga: number; daysMin: number; daysMax: number } };
+type ShipEst = { weightKg: number; volumeM3: number; fromProduct?: number; usedDefaults?: number; confidence?: 'MEASURED' | 'ESTIMATED'; needsReview?: boolean; sea: { costMga: number; daysMin: number; daysMax: number }; air: { costMga: number; daysMin: number; daysMax: number } };
 const transportMode = ref<'SEA' | 'AIR'>('SEA');
 const shipEstimate = ref<ShipEst | null>(null);
 const shipBusy = ref(false);
@@ -77,6 +77,14 @@ function mgaText(n: number) { return new Intl.NumberFormat('fr-FR', { maximumFra
 const placedOrder = ref<{ id: string; orderNumber: string } | null>(null);
 const payResult = ref<{ paymentReference: string; provider: string; amount: string } | null>(null);
 const payBusy = ref(false);
+type PaySetting = { method: string; enabled: boolean; phone: string; accountName: string; instructions: string };
+const paySettings = ref<PaySetting[] | null>(null);
+async function loadPaySettings() {
+  try { const r = await $fetch<{ data: PaySetting[] }>('/api/payment-settings'); paySettings.value = Array.isArray(r.data) ? r.data : null; } catch { paySettings.value = null; }
+}
+watch(screen, (v) => { if (v === 'payment') loadPaySettings(); });
+function payInfo(m: string) { return paySettings.value?.find((x) => x.method === m) || null; }
+function payVisible(m: string) { return paySettings.value === null || !!payInfo(m); }
 async function payWith(method: 'MVOLA' | 'ORANGE_MONEY' | 'CARD') {
   if (!placedOrder.value || payBusy.value) return;
   payBusy.value = true;
@@ -86,6 +94,78 @@ async function payWith(method: 'MVOLA' | 'ORANGE_MONEY' | 'CARD') {
     screen.value = 'done';
   } catch { notify(locale.value === 'mg' ? 'Tsy tafa ny fandoavana. Andramo indray.' : 'Paiement impossible, réessayez.'); } finally { payBusy.value = false; }
 }
+
+const payMethod = ref<'MVOLA' | 'ORANGE_MONEY' | 'CARD' | ''>('');
+const payRef = ref('');
+const proofData = ref('');
+const proofName = ref('');
+const proofSent = ref(false);
+const methodLabel = (m: string) => m === 'MVOLA' ? 'MVola' : m === 'ORANGE_MONEY' ? 'Orange Money' : m === 'CARD' ? 'Visa' : m;
+function pickProof(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    const max = 1400; const k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    let q = 0.8; let d = c.toDataURL('image/jpeg', q);
+    while (d.length > 400000 && q > 0.3) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+    proofData.value = d; proofName.value = f.name; URL.revokeObjectURL(url);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); notify(locale.value === 'mg' ? 'Sary tsy mety.' : 'Image invalide.'); };
+  img.src = url;
+}
+async function submitProof(orderId?: string) {
+  const id = orderId || placedOrder.value?.id;
+  if (!id || payBusy.value) return;
+  if (!payMethod.value || payRef.value.trim().length < 3 || !proofData.value) { notify(locale.value === 'mg' ? 'Fenoy ny fomba, ny code ary ny sary.' : 'Choisissez un moyen, saisissez la référence et ajoutez la capture.'); return; }
+  payBusy.value = true;
+  try {
+    await $fetch(`/api/orders/${id}/payment-proof`, { method: 'POST', headers: authHeaders(), body: { reference: payRef.value.trim(), method: methodLabel(payMethod.value), imageBase64: proofData.value } });
+    proofSent.value = true; payRef.value = ''; proofData.value = ''; proofName.value = '';
+    screen.value = 'done'; loadOrders();
+  } catch { notify(locale.value === 'mg' ? 'Tsy tafa ny fandefasana. Andramo indray.' : 'Envoi impossible, réessayez.'); } finally { payBusy.value = false; }
+}
+type MyOrder = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentReference?: string; paymentRejectReason?: string; hasProof?: boolean; totalMga: string | number; placedAt: string; itemCount: number; items: { title: string; quantity: number; image?: string | null; platform?: string; sourceUrl?: string; sku?: string | null; externalProductId?: string | null; unitPriceCny?: string; unitPriceMga?: string }[]; history: { status: string; at: string }[] };
+const myOrders = ref<MyOrder[]>([]);
+const ordersLoading = ref(false);
+const trackSteps = ['PURCHASING', 'SHIPPED_TO_MG', 'AT_MG_WAREHOUSE', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+const trackLabels = computed(() => locale.value === 'mg' ? ['Novidiana tany Shina', 'Eny an-dalana mankany Madagasikara', 'Tonga ny entana', 'Fanaterana', 'Voaray'] : ['Achat produit en Chine', 'Produit en route vers Mada', 'Arrivée du produit', 'Livraison', 'Réception']);
+function orderStage(o: MyOrder) { return trackSteps.indexOf(o.status); }
+function orderBadge(o: MyOrder) {
+  const mg = locale.value === 'mg';
+  if (o.status === 'PAYMENT_SUBMITTED') return mg ? 'Miandry fanamarinana' : 'En attente de validation';
+  if (o.status === 'CANCELLED') return mg ? 'Nofoanana' : 'Annulée';
+  if (orderStage(o) >= 0) return trackLabels.value[orderStage(o)];
+  return o.paymentRejectReason ? (mg ? 'Fandoavana nolavina' : 'Paiement refusé') : (mg ? 'Miandry fandoavana' : 'Paiement à effectuer');
+}
+async function loadOrders() {
+  if (!accessToken.value) { myOrders.value = []; return; }
+  ordersLoading.value = true;
+  try { const r = await $fetch<{ data: MyOrder[] }>('/api/orders', { headers: authHeaders() }); myOrders.value = r.data || []; } catch { /* ignore */ } finally { ordersLoading.value = false; }
+}
+const detailOrderId = ref('');
+const detailOrder = computed(() => myOrders.value.find((o) => o.id === detailOrderId.value) || null);
+function openOrder(o: MyOrder) { detailOrderId.value = o.id; screen.value = 'orderDetail'; if (typeof window !== 'undefined') window.scrollTo(0, 0); }
+function histAt(o: MyOrder, st: string) { const h = (o.history || []).filter((x) => x.status === st).pop(); return h ? new Date(h.at).toLocaleString() : ''; }
+function detailSteps(o: MyOrder) {
+  const mg = locale.value === 'mg';
+  const paid = o.paymentStatus === 'PAID' || orderStage(o) >= 0;
+  const submitted = paid || o.status === 'PAYMENT_SUBMITTED';
+  const rows = [
+    { label: mg ? 'Kaomandy voaray' : 'Commande passée', done: true, current: false, at: new Date(o.placedAt).toLocaleString(), note: '' },
+    { label: mg ? 'Porofon-ketra nalefa' : 'Preuve de paiement envoyée', done: submitted, current: false, at: histAt(o, 'PAYMENT_SUBMITTED'), note: '' },
+    { label: mg ? 'Fanamarinana ny fandoavana' : 'Paiement validé', done: paid, current: o.status === 'PAYMENT_SUBMITTED', at: '', note: o.status === 'PAYMENT_SUBMITTED' ? (mg ? 'Miandry fanamarinana' : 'En attente de validation') : (o.paymentRejectReason && !paid ? '✕ ' + o.paymentRejectReason : '') },
+  ];
+  trackSteps.forEach((st, i) => rows.push({ label: trackLabels.value[i], done: orderStage(o) >= i, current: orderStage(o) === i, at: histAt(o, st), note: '' }));
+  if (!paid && o.status !== 'PAYMENT_SUBMITTED' && o.status !== 'CANCELLED') rows[2].current = false;
+  if (!submitted && o.status !== 'CANCELLED') rows[1].current = true;
+  return rows;
+}
+function payAgain(o: MyOrder) { placedOrder.value = { id: o.id, orderNumber: o.orderNumber }; proofSent.value = false; screen.value = 'payment'; }
+watch([tab, screen, accessToken], () => { if (tab.value === 'orders' && screen.value === 'main') loadOrders(); });
 const contactPhone = ref('');
 const contactName = ref('');
 const phoneOk = computed(() => /^(\+261|0)3[2-9]\d{7}$/.test(contactPhone.value.replace(/[\s.-]/g, '')));
@@ -98,6 +178,7 @@ function canGoStep(i: number) {
   return i < stepIdx.value;
 }
 function goStep(i: number) { if (canGoStep(i)) screen.value = stepOrder[i] as Screen; }
+const resumeOrder = ref(false);
 function goInfo() {
   if (!selectedCount.value) return;
   if (!accessToken.value) { confirmOrder(); return; }
@@ -112,6 +193,8 @@ async function confirmOrder() {
   const mg = locale.value === 'mg';
   if (!accessToken.value) {
     notify(mg ? 'Midira mba hanao ny kaomandy.' : 'Connectez-vous pour passer commande.');
+    resumeOrder.value = true;
+    sessionStorage.setItem('mada-order-resume', '1');
     screen.value = 'main';
     openTab('account');
     return;
@@ -299,6 +382,14 @@ function openSaved(item: SavedItem) {
   void openProduct(mapHioBuyProduct({
     id: item.externalProductId || item.id, source_product_id: item.externalProductId, channel: savedChannel(item), source_url: item.sourceUrl,
     title: { original: item.title, translated: title }, price: { amount }, image: item.image?.storageUrl,
+  }));
+}
+function openOrderItem(i: NonNullable<MyOrder['items']>[number]) {
+  const id = i.externalProductId || '';
+  if (!id) { if (i.sourceUrl) window.open(i.sourceUrl, '_blank', 'noopener'); return; }
+  void openProduct(mapHioBuyProduct({
+    id, source_product_id: id, channel: i.platform === 'ALIBABA_1688' ? '1688' : 'taobao', source_url: i.sourceUrl,
+    title: { original: i.title, translated: i.title }, price: { amount: Number(i.unitPriceCny) || 0 }, image: i.image,
   }));
 }
 function openSupplierApp(event: MouseEvent) {
@@ -552,6 +643,7 @@ function openShopProduct(product: AppProduct) {
 }
 
 function goBack() {
+  if (screen.value === 'orderDetail') { screen.value = 'main'; tab.value = 'orders'; return; }
   if (screen.value === 'payment' || screen.value === 'done') { screen.value = 'main'; return; }
   if (screen.value === 'info') { screen.value = 'order'; return; }
   if (screen.value === 'order') { screen.value = 'cart'; return; }
@@ -586,6 +678,7 @@ async function submitAuth() {
       });
       accessToken.value = result.data.accessToken;
       authMessage.value = locale.value === 'mg' ? 'Tafiditra soa aman-tsara ianao.' : 'Vous êtes connecté.';
+      if (resumeOrder.value) { resumeOrder.value = false; sessionStorage.removeItem('mada-order-resume'); if (selectedCount.value) screen.value = 'info'; }
     } else {
       await $fetch('/api/auth/register', {
         method: 'POST', body: { email: registerEmail.value, password: loginPassword.value, firstName: registerFirstName.value, lastName: registerLastName.value, locale: locale.value },
@@ -631,6 +724,12 @@ async function syncFavsAfterLogin() {
     localStorage.removeItem('mt_favorites');
   } catch { /* retry on next login */ }
 }
+const isAdmin = ref(false);
+watch(accessToken, async (token) => {
+  if (!token) { isAdmin.value = false; return; }
+  try { const r = await $fetch<{ isAdmin: boolean }>('/api/me', { headers: { authorization: `Bearer ${token}` } }); isAdmin.value = Boolean(r.isAdmin); }
+  catch { isAdmin.value = false; }
+}, { immediate: true });
 watch(accessToken, (token, previous) => {
   if (token && !previous) void syncFavsAfterLogin();
   if (!token && previous) favorites.value = [];
@@ -654,11 +753,35 @@ onMounted(() => {
   if (route.query.tab === 'account') { tab.value = 'account'; void navigateTo({ path: '/', query: {} }, { replace: true }); }
   if (!accessToken.value) {
     try { favorites.value = JSON.parse(localStorage.getItem('mt_favorites') || '[]'); } catch { /* ignore */ }
-    void $fetch<{ data: { accessToken: string } }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale.value } })
-      .then((result) => { accessToken.value = result.data.accessToken; })
-      .catch(() => {});
+    void refreshSession().then((ok) => {
+      if (ok && sessionStorage.getItem('mada-order-resume') && route.query.tab === 'account') { sessionStorage.removeItem('mada-order-resume'); if (selectedCount.value) screen.value = 'info'; }
+    });
   }
+  // Keep the session alive: renew every 25 min and when the app comes back to the foreground.
+  setInterval(() => { if (accessToken.value) void refreshSession(); }, 25 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refreshSession(); });
 });
+
+let refreshing: Promise<boolean> | null = null;
+// Single-flight refresh. Only a real 401 ends the session; network errors keep the user logged in and retry.
+function refreshSession(): Promise<boolean> {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const result = await $fetch<{ data: { accessToken: string } }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale.value } });
+        accessToken.value = result.data.accessToken;
+        return true;
+      } catch (e: unknown) {
+        const status = (e as { statusCode?: number; status?: number }).statusCode ?? (e as { status?: number }).status;
+        if (status === 401) { accessToken.value = ''; return false; }
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
+    }
+    return false;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
 
 useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mobile' : 'MadaTaobao — Rindranasa finday' });
 </script>
@@ -668,7 +791,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
     <div class="status-bar" aria-hidden="true"><span>9:41</span><span class="status-icons">● ▰ ▴ 92%</span></div>
 
     <header class="app-bar" :class="{ 'app-bar-dark': (tab === 'home' || tab === 'search') && screen === 'main' }">
-      <button class="icon-button menu-button" aria-label="Menu" @click="menuOpen = true">☰</button>
+      <button class="icon-button menu-button" aria-label="Menu" @click="menuOpen = true">☰<i class="auth-dot" :class="accessToken ? 'on' : 'off'" aria-hidden="true"></i></button>
 
       <div class="brand-lockup" @click="openTab('home')"><strong>Mada<span>Taobao</span></strong><small v-if="screen === 'main' && tab === 'home'">{{ locale === 'mg' ? 'Mividiana any Shina. Mandoava Ariary.' : 'Achetez en Chine. Payez en Ariary.' }}</small></div>
       <template v-if="screen === 'main' && tab === 'home'">
@@ -687,6 +810,8 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
     <div v-if="menuOpen" class="menu-overlay" @click.self="menuOpen = false">
       <aside class="menu-drawer" role="dialog" aria-label="Menu">
         <div class="menu-head"><strong>Mada<span>Taobao</span></strong><button class="icon-button" aria-label="Fermer" @click="menuOpen = false">✕</button></div>
+        <button class="auth-status" :class="accessToken ? 'on' : 'off'" @click="goMenu('account')"><i class="auth-dot" :class="accessToken ? 'on' : 'off'"></i>{{ accessToken ? (locale === 'mg' ? 'Miditra ianao' : 'Connecté') : (locale === 'mg' ? 'Tsy miditra · Hidiro' : 'Déconnecté · Se connecter') }}</button>
+        <a v-if="isAdmin" class="admin-link" href="https://admin.mada-taobao.com" target="_blank" rel="noopener"><span>⚙</span>Administration</a>
         <button :class="{ active: tab === 'home' && screen === 'main' }" @click="goMenu('home')"><span>⌂</span>{{ copy.home }}</button>
         <button :class="{ active: tab === 'search' && screen === 'main' }" @click="goMenu('search')"><span>⌕</span>{{ copy.searchTab }}</button>
         <button :class="{ active: tab === 'saved' && screen === 'main' }" @click="goMenu('saved')"><span>▦</span>{{ copy.saved }}</button>
@@ -825,9 +950,17 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
       </template>
 
       <template v-else-if="screen === 'main' && tab === 'orders'">
-        <section class="demo-banner order-demo"><span class="demo-dot"></span><div><strong>{{ copy.demoOrder }}</strong><p>{{ copy.demoNote }}</p></div></section>
-        <article class="order-card"><div class="order-card-top"><div class="order-box-icon">⬡</div><div><small>{{ copy.orderNumber }} n° {{ demoOrder.number }}</small><strong>{{ locale === 'mg' ? demoOrder.product.titleMg : demoOrder.product.title }}</strong><span class="transit-chip">{{ copy.inTransit }}</span></div></div><p class="order-date">1 article · {{ demoOrder.date }}</p></article>
-        <section class="timeline-section"><h2 class="section-title">{{ locale === 'mg' ? 'Dingana amin’ny kaomandy' : 'Étapes de ma commande' }}</h2><ol class="timeline"><li v-for="(event, index) in demoOrder.events" :key="event.fr" :class="{ done: event.done, current: index === 3 }"><span class="timeline-dot">{{ event.done ? '✓' : '' }}</span><div><strong>{{ locale === 'mg' ? event.mg : event.fr }}</strong><small>{{ event.date }}</small><div v-if="index === 3" class="warehouse-photos"><span>📦</span><span>✓</span><span>MT</span></div></div></li></ol></section>
+        <section v-if="!accessToken" class="search-page"><p>{{ locale === 'mg' ? 'Midira mba hijery ny kaomandinao.' : 'Connectez-vous pour voir vos commandes.' }}</p></section>
+        <section v-else class="search-page">
+          <p v-if="ordersLoading && !myOrders.length">…</p>
+          <p v-else-if="!myOrders.length">{{ locale === 'mg' ? 'Mbola tsy misy kaomandy.' : 'Aucune commande pour le moment.' }}</p>
+          <article v-for="o in myOrders" :key="o.id" class="order-card" @click="openOrder(o)">
+            <div class="order-card-top"><div class="order-box-icon">⬡</div><div><small>{{ copy.orderNumber }} n° {{ o.orderNumber }}</small><strong>{{ o.items.map((i) => i.title).join(', ').slice(0, 80) }}</strong><span class="transit-chip">{{ orderBadge(o) }}</span></div></div>
+            <p class="order-date">{{ o.itemCount }} article(s) · {{ mgaText(Number(o.totalMga)) }} Ar · {{ new Date(o.placedAt).toLocaleDateString() }}</p>
+            <p v-if="o.paymentRejectReason && (o.status === 'AWAITING_PAYMENT' || o.status === 'PENDING_QUOTE' || o.status === 'QUOTED')" class="proof-reject">✕ {{ o.paymentRejectReason }}</p>
+            <button v-if="['AWAITING_PAYMENT','PENDING_QUOTE','QUOTED','DRAFT'].includes(o.status)" class="primary-button" style="width:100%" @click.stop="payAgain(o)">{{ locale === 'mg' ? 'Handoa / handefa porofo' : 'Payer / envoyer la preuve' }}</button>
+          </article>
+        </section>
       </template>
 
       <template v-else-if="screen === 'main' && tab === 'account'">
@@ -880,6 +1013,7 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
             </div>
             <div v-if="shipEstimate && productsMgaNum"><span>{{ locale === 'mg' ? 'Totaliny (vokatra + fitaterana)' : 'Total (produits + transport)' }}</span><strong>≈ {{ totalMgaText }} Ar</strong></div>
             <p v-if="shipEstimate">ⓘ {{ locale === 'mg' ? 'Tombana araka ny lanja sy habetsaky ny entana.' : `Estimation basée sur ${shipEstimate.weightKg} kg / ${shipEstimate.volumeM3} m³ (${shipEstimate.fromProduct ?? 0} article(s) avec poids/volume du produit, ${shipEstimate.usedDefaults ?? 0} avec valeurs par défaut de la catégorie).` }}</p>
+            <p v-if="shipEstimate?.confidence === 'ESTIMATED'">⚠️ {{ locale === 'mg' ? 'Tombana fotsiny: mety hangatahana fanamarinana aorian\'ny fandanjana.' : 'Transport estimé (marge de sécurité incluse) : un complément pourra être demandé après pesée réelle.' }}</p>
           </section>
           <section class="cart-summary">
             <div><span>{{ locale === 'mg' ? 'Totaliny (CNY)' : 'Total (CNY)' }}</span><strong>¥ {{ formatCny(cartSubtotal) }}</strong></div>
@@ -904,17 +1038,64 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
           <h2>{{ locale === 'mg' ? 'Fandoavana' : 'Paiement' }}</h2>
           <p v-if="placedOrder">{{ locale === 'mg' ? 'Kaomandy' : 'Commande' }} <strong>{{ placedOrder.orderNumber }}</strong> {{ locale === 'mg' ? 'voaray.' : 'enregistrée.' }}</p>
           <p>{{ locale === 'mg' ? 'Safidio ny fomba fandoavana:' : 'Choisissez un moyen de paiement :' }}</p>
-          <button class="primary-button" :disabled="payBusy" style="margin:6px 0;width:100%" @click="payWith('MVOLA')">MVola</button>
-          <button class="primary-button" :disabled="payBusy" style="margin:6px 0;width:100%" @click="payWith('ORANGE_MONEY')">Orange Money</button>
-          <button class="primary-button" :disabled="payBusy" style="margin:6px 0;width:100%" @click="payWith('CARD')">{{ locale === 'mg' ? 'Karatra Visa' : 'Carte Visa' }}</button>
+          <div v-if="payVisible('MVOLA')" class="pay-method">
+            <button class="primary-button" :class="{ 'pay-selected': payMethod === 'MVOLA' }" style="margin:6px 0;width:100%" @click="payMethod = 'MVOLA'"><img src="/pay/mvola.svg" alt="" class="pay-logo">MVola</button>
+            <div v-if="payInfo('MVOLA') && (payInfo('MVOLA')!.phone || payInfo('MVOLA')!.instructions)" class="pay-info">
+              <template v-if="payInfo('MVOLA')!.phone">{{ locale === 'mg' ? 'Alefaso any amin\'ny' : 'Envoyez au' }} <strong>{{ payInfo('MVOLA')!.phone }}</strong><template v-if="payInfo('MVOLA')!.accountName"> ({{ payInfo('MVOLA')!.accountName }})</template></template>
+              <div v-if="payInfo('MVOLA')!.instructions">{{ payInfo('MVOLA')!.instructions }}</div>
+            </div>
+          </div>
+          <div v-if="payVisible('ORANGE_MONEY')" class="pay-method">
+            <button class="primary-button" :class="{ 'pay-selected': payMethod === 'ORANGE_MONEY' }" style="margin:6px 0;width:100%" @click="payMethod = 'ORANGE_MONEY'"><img src="/pay/orange.svg" alt="" class="pay-logo">Orange Money</button>
+            <div v-if="payInfo('ORANGE_MONEY') && (payInfo('ORANGE_MONEY')!.phone || payInfo('ORANGE_MONEY')!.instructions)" class="pay-info">
+              <template v-if="payInfo('ORANGE_MONEY')!.phone">{{ locale === 'mg' ? 'Alefaso any amin\'ny' : 'Envoyez au' }} <strong>{{ payInfo('ORANGE_MONEY')!.phone }}</strong><template v-if="payInfo('ORANGE_MONEY')!.accountName"> ({{ payInfo('ORANGE_MONEY')!.accountName }})</template></template>
+              <div v-if="payInfo('ORANGE_MONEY')!.instructions">{{ payInfo('ORANGE_MONEY')!.instructions }}</div>
+            </div>
+          </div>
+          <div v-if="payVisible('CARD')" class="pay-method">
+            <button class="primary-button" :class="{ 'pay-selected': payMethod === 'CARD' }" style="margin:6px 0;width:100%" @click="payMethod = 'CARD'"><img src="/pay/visa.svg" alt="" class="pay-logo">{{ locale === 'mg' ? 'Karatra Visa' : 'Carte Visa' }}</button>
+            <div v-if="payInfo('CARD') && (payInfo('CARD')!.phone || payInfo('CARD')!.instructions)" class="pay-info">
+              <template v-if="payInfo('CARD')!.phone">{{ locale === 'mg' ? 'Alefaso any amin\'ny' : 'Envoyez au' }} <strong>{{ payInfo('CARD')!.phone }}</strong><template v-if="payInfo('CARD')!.accountName"> ({{ payInfo('CARD')!.accountName }})</template></template>
+              <div v-if="payInfo('CARD')!.instructions">{{ payInfo('CARD')!.instructions }}</div>
+            </div>
+          </div>
+          <section v-if="placedOrder" class="proof-form">
+            <h3>{{ locale === 'mg' ? 'Efa nandoa aho' : 'J’ai payé' }}</h3>
+            <p v-if="!payMethod" class="muted">{{ locale === 'mg' ? 'Safidio aloha ny fomba fandoavana etsy ambony.' : 'Choisissez d’abord un moyen de paiement ci-dessus.' }}</p>
+            <p v-else>{{ methodLabel(payMethod) }}</p>
+            <input v-model="payRef" class="proof-input" type="text" maxlength="80" :placeholder="locale === 'mg' ? 'Code fanamarinana (référence)' : 'Code de référence du paiement'" />
+            <label class="proof-file"><input type="file" accept="image/*" @change="pickProof" />{{ proofName ? '✓ ' + proofName : (locale === 'mg' ? 'Sary porofon’ny fandoavana' : 'Capture d’écran du paiement') }}</label>
+            <img v-if="proofData" :src="proofData" alt="" class="proof-preview" />
+            <button class="primary-button" style="width:100%" :disabled="payBusy" @click="submitProof()">{{ locale === 'mg' ? 'Handefa ny porofo' : 'Envoyer la preuve de paiement' }}</button>
+          </section>
           <button type="button" class="estimate-link" @click="screen = 'main'">{{ locale === 'mg' ? 'Mba handoa tatỳ aoriana' : 'Payer plus tard' }}</button>
         </section>
       </template>
+      <template v-else-if="screen === 'orderDetail'">
+        <section v-if="!detailOrder" class="search-page"><p>{{ locale === 'mg' ? 'Tsy hita ny kaomandy.' : 'Commande introuvable.' }}</p></section>
+        <section v-else class="search-page order-detail">
+          <div class="od-head"><small>{{ copy.orderNumber }} n° {{ detailOrder.orderNumber }}</small><span class="transit-chip">{{ orderBadge(detailOrder) }}</span><p class="order-date">{{ new Date(detailOrder.placedAt).toLocaleDateString() }} · {{ mgaText(Number(detailOrder.totalMga)) }} Ar</p></div>
+          <h3>{{ locale === 'mg' ? 'Toeran’ny kaomandy' : 'Suivi de la commande' }}</h3>
+          <ol class="timeline od-timeline"><li v-for="r in detailSteps(detailOrder)" :key="r.label" :class="{ done: r.done, current: r.current }"><span class="timeline-dot">{{ r.done ? '✓' : '' }}</span><div><strong>{{ r.label }}</strong><small v-if="r.at">{{ r.at }}</small><small v-if="r.note" :class="{ 'proof-reject': r.note.startsWith('✕') }">{{ r.note }}</small></div></li></ol>
+          <p v-if="detailOrder.status === 'CANCELLED'" class="proof-reject">{{ locale === 'mg' ? 'Nofoanana ity kaomandy ity.' : 'Cette commande est annulée.' }}</p>
+          <h3>{{ locale === 'mg' ? 'Entana' : 'Articles' }} ({{ detailOrder.itemCount }})</h3>
+          <ul class="od-items od-cards"><li v-for="(i, k) in detailOrder.items" :key="k"><button type="button" class="od-item" @click="openOrderItem(i)"><img v-if="i.image" :src="proxyProductImage(i.image)" alt="" loading="lazy"><span v-else class="od-noimg">📦</span><span class="od-info"><strong>{{ i.title }}</strong><small v-if="i.sku">{{ i.sku }}</small><small>{{ i.platform === 'ALIBABA_1688' ? '1688' : 'Taobao' }} · × {{ i.quantity }}</small><b v-if="Number(i.unitPriceMga)">{{ new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(i.unitPriceMga) * i.quantity) }} Ar</b></span><span class="od-go">›</span></button></li></ul>
+          <p v-if="detailOrder.paymentReference" class="order-date">{{ locale === 'mg' ? 'Référence' : 'Référence de paiement' }} : {{ detailOrder.paymentReference }}</p>
+          <button v-if="['AWAITING_PAYMENT','PENDING_QUOTE','QUOTED','DRAFT'].includes(detailOrder.status)" class="primary-button" style="width:100%" @click="payAgain(detailOrder)">{{ locale === 'mg' ? 'Handoa / handefa porofo' : 'Payer / envoyer la preuve' }}</button>
+        </section>
+      </template>
+
       <template v-else-if="screen === 'done'">
         <section class="search-page cart-screen">
           <nav class="stepper" aria-label="steps"><button v-for="(l, i) in stepLabels" :key="i" type="button" class="step" :class="{ active: i === stepIdx, done: i < stepIdx || (placedOrder && i < 2), clickable: canGoStep(i) }" :disabled="!canGoStep(i)" @click="goStep(i)"><b>{{ i < stepIdx ? '✓' : i + 1 }}</b><span>{{ l }}</span></button></nav>
           <h2>✓ {{ locale === 'mg' ? 'Vita ny fangatahana' : 'Terminé' }}</h2>
-          <section v-if="payResult" class="cart-summary">
+          <section v-if="proofSent" class="cart-summary">
+            <div><span>{{ locale === 'mg' ? 'Kaomandy' : 'Commande' }}</span><strong>{{ placedOrder?.orderNumber }}</strong></div>
+            <div><span>{{ locale === 'mg' ? 'Toetra' : 'Statut' }}</span><strong>{{ locale === 'mg' ? 'Miandry fanamarinana' : 'En attente de validation' }}</strong></div>
+            <p>ⓘ {{ locale === 'mg' ? 'Voaray ny porofo. Hohamarinin’ny ekipa ny fandoavana, avy eo hitanao ao amin’ny "Kaomandy" ny dingana.' : 'Preuve reçue. Notre équipe vérifie votre paiement ; vous suivrez ensuite chaque étape dans l’onglet Commandes.' }}</p>
+            <button class="primary-button" @click="openTab('orders')">{{ locale === 'mg' ? 'Hanaraka ny kaomandy' : 'Suivre ma commande' }}</button>
+          </section>
+          <section v-if="payResult && !proofSent" class="cart-summary">
             <div><span>{{ locale === 'mg' ? 'Kaomandy' : 'Commande' }}</span><strong>{{ placedOrder?.orderNumber }}</strong></div>
             <div><span>{{ payResult.provider }}</span><strong>{{ mgaText(Number(payResult.amount)) }} Ar</strong></div>
             <div><span>Réf.</span><strong>{{ payResult.paymentReference }}</strong></div>

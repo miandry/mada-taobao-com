@@ -9,8 +9,8 @@ import type { LoginDto, RegisterDto } from './auth.dto.js';
 import type { Request } from 'express';
 import { AuthMessageDeliveryService } from './auth-message-delivery.service.js';
 
-const ACCESS_TTL_SECONDS = 15 * 60;
-const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const ACCESS_TTL_SECONDS = 60 * 60;
+const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RESET_TTL_MS = 30 * 60 * 1000;
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 export type SessionMeta = Pick<Request, 'ip' | 'headers'>;
@@ -158,16 +158,17 @@ export class AuthService {
     const current = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, include: { session: true, user: true } });
     if (!current) throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });
     if (current.revokedAt || current.session.revokedAt || current.expiresAt <= new Date() || current.session.expiresAt <= new Date() || current.user.status !== UserStatus.ACTIVE) {
-      if (current.revokedAt) await this.prisma.$transaction([this.prisma.refreshToken.updateMany({ where: { familyId: current.familyId, revokedAt: null }, data: { revokedAt: new Date() } }), this.prisma.userSession.update({ where: { id: current.sessionId }, data: { revokedAt: new Date(), revokeReason: 'refresh_token_reuse' } })]);
+      const recentlyRotated = current.revokedAt && current.replacedByTokenId && Date.now() - current.revokedAt.getTime() < 2 * 60 * 1000;
+      if (current.revokedAt && !recentlyRotated) await this.prisma.$transaction([this.prisma.refreshToken.updateMany({ where: { familyId: current.familyId, revokedAt: null }, data: { revokedAt: new Date() } }), this.prisma.userSession.update({ where: { id: current.sessionId }, data: { revokedAt: new Date(), revokeReason: 'refresh_token_reuse' } })]);
       throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });
     }
     const nextToken = randomBytes(48).toString('base64url'); const nextId = randomUUID(); const now = new Date();
-    const nextExpires = new Date(Math.min(current.session.expiresAt.getTime(), now.getTime() + REFRESH_TTL_MS));
+    const nextExpires = new Date(now.getTime() + REFRESH_TTL_MS);
     const rotated = await this.prisma.$transaction(async (tx) => {
       await tx.refreshToken.create({ data: { id: nextId, userId: current.userId, sessionId: current.sessionId, familyId: current.familyId, tokenHash: this.hashRefreshToken(nextToken), expiresAt: nextExpires } });
       const update = await tx.refreshToken.updateMany({ where: { id: current.id, revokedAt: null }, data: { revokedAt: now, replacedByTokenId: nextId } });
       if (update.count !== 1) throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });
-      await tx.userSession.update({ where: { id: current.sessionId }, data: { lastActiveAt: now } });
+      await tx.userSession.update({ where: { id: current.sessionId }, data: { lastActiveAt: now, expiresAt: nextExpires } });
       return true;
     });
     if (!rotated) throw new UnauthorizedException({ code: 'AUTH_INVALID_TOKEN' });

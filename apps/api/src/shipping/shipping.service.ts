@@ -62,15 +62,45 @@ export class ShippingService {
   }
 
   /** Estimate both transport modes for items [{quantity, categoryCode?}] using the CNY→MGA rate. */
+  async getSettings() {
+    return this.prisma.shippingSetting.upsert({ where: { id: 'default' }, update: {}, create: { id: 'default' } });
+  }
+
+  serSettings(r: Awaited<ReturnType<ShippingService['getSettings']>>) {
+    return {
+      marginMeasuredPct: r.marginMeasuredPct.toString(), marginEstimatedPct: r.marginEstimatedPct.toString(),
+      volumetricKgPerM3: r.volumetricKgPerM3.toString(), minShippingMgaPerItem: r.minShippingMgaPerItem.toString(),
+      minShippingMgaPerOrder: r.minShippingMgaPerOrder.toString(),
+    };
+  }
+
+  async updateSettings(body: Record<string, unknown>) {
+    const b = body ?? {};
+    const data: Record<string, number> = {};
+    if (b.marginMeasuredPct !== undefined) data.marginMeasuredPct = num(b.marginMeasuredPct, 0, 300);
+    if (b.marginEstimatedPct !== undefined) data.marginEstimatedPct = num(b.marginEstimatedPct, 0, 300);
+    if (b.volumetricKgPerM3 !== undefined) data.volumetricKgPerM3 = num(b.volumetricKgPerM3, 0, 1000);
+    if (b.minShippingMgaPerItem !== undefined) data.minShippingMgaPerItem = num(b.minShippingMgaPerItem, 0, 10_000_000);
+    if (b.minShippingMgaPerOrder !== undefined) data.minShippingMgaPerOrder = num(b.minShippingMgaPerOrder, 0, 100_000_000);
+    await this.getSettings();
+    return this.prisma.shippingSetting.update({ where: { id: 'default' }, data });
+  }
+
   async estimate(rawItems: unknown) {
     if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 50) throw new BadRequestException('invalid_items');
     const tariffs = await this.prisma.shippingCategoryTariff.findMany();
     const fallback = tariffs.find((t) => t.isDefault);
     if (!fallback) throw new NotFoundException('shipping_tariff_missing');
+    const st = await this.getSettings();
     const rate = await this.rates.current();
     const cnyToMga = rate ? new Prisma.Decimal(rate.effectiveRate) : null;
+    const D = (n: number | string | Prisma.Decimal) => new Prisma.Decimal(n);
+    const mM = D(1).add(st.marginMeasuredPct.div(100)), mE = D(1).add(st.marginEstimatedPct.div(100));
+    const volKg = st.volumetricKgPerM3;
 
-    let weight = new Prisma.Decimal(0), seaCny = new Prisma.Decimal(0), airMga = new Prisma.Decimal(0), volume = new Prisma.Decimal(0);
+    let weight = D(0), volume = D(0);
+    let rawSeaCny = D(0), rawAirMga = D(0), seaCny = D(0), airMga = D(0);
+    let seaMgaAcc = D(0);
     const d = { sMin: fallback.seaDaysMin, sMax: fallback.seaDaysMax, aMin: fallback.airDaysMin, aMax: fallback.airDaysMax };
     let fromProduct = 0, usedDefaults = 0;
     for (const e of rawItems) {
@@ -79,28 +109,43 @@ export class ShippingService {
       const code = typeof o.categoryCode === 'string' ? o.categoryCode : '';
       const t = tariffs.find((x) => x.code === code) ?? fallback;
       const pw = Number(o.weightKg), pv = Number(o.volumeM3);
-      // Plausible per-piece ranges: anything beyond is a unit/parse error from the provider (e.g. carton dims, mm vs cm).
       let okW = Number.isFinite(pw) && pw > 0 && pw <= 60, okV = Number.isFinite(pv) && pv > 0 && pv <= 0.3;
-      // Cross-check: density outside 5–2000 kg/m³ means one of the two values is wrong → distrust both.
       if (okW && okV) { const dens = pw / pv; if (dens < 5 || dens > 2000) { okW = false; okV = false; } }
       let wd: Prisma.Decimal, vd: Prisma.Decimal;
-      if (okW && okV) { wd = new Prisma.Decimal(pw); vd = new Prisma.Decimal(pv); }
-      else if (okW) { wd = new Prisma.Decimal(pw); vd = Prisma.Decimal.min(t.defaultVolumeM3, new Prisma.Decimal(pw).div(150)); } // volume derived from weight (density ~150 kg/m³)
-      else if (okV) { vd = new Prisma.Decimal(pv); wd = Prisma.Decimal.min(t.defaultWeightKg, new Prisma.Decimal(pv).mul(150)); }
+      if (okW && okV) { wd = D(pw); vd = D(pv); }
+      else if (okW) { wd = D(pw); vd = Prisma.Decimal.min(t.defaultVolumeM3, D(pw).div(150)); }
+      else if (okV) { vd = D(pv); wd = Prisma.Decimal.min(t.defaultWeightKg, D(pv).mul(150)); }
       else { wd = t.defaultWeightKg; vd = t.defaultVolumeM3; }
       const w = wd.mul(q), v = vd.mul(q);
-      if (okW && okV) fromProduct += 1; else usedDefaults += 1;
+      const measured = okW && okV;
+      if (measured) fromProduct += 1; else usedDefaults += 1;
+      const m = measured ? mM : mE;
+      // Air is billed on the greater of real and volumetric weight.
+      const chargeW = Prisma.Decimal.max(w, v.mul(volKg));
+      const itemSea = v.mul(t.seaRateCnyPerM3);
+      const itemAir = chargeW.mul(t.airRateMgaPerKg);
       weight = weight.add(w); volume = volume.add(v);
-      seaCny = seaCny.add(v.mul(t.seaRateCnyPerM3));
-      airMga = airMga.add(w.mul(t.airRateMgaPerKg));
+      rawSeaCny = rawSeaCny.add(itemSea); rawAirMga = rawAirMga.add(w.mul(t.airRateMgaPerKg));
+      seaCny = seaCny.add(itemSea.mul(m));
+      const minItem = st.minShippingMgaPerItem.mul(q);
+      airMga = airMga.add(Prisma.Decimal.max(itemAir.mul(m), minItem));
+      if (cnyToMga) seaMgaAcc = seaMgaAcc.add(Prisma.Decimal.max(itemSea.mul(m).mul(cnyToMga), minItem));
       d.sMin = Math.max(d.sMin, t.seaDaysMin); d.sMax = Math.max(d.sMax, t.seaDaysMax);
       d.aMin = Math.max(d.aMin, t.airDaysMin); d.aMax = Math.max(d.aMax, t.airDaysMax);
     }
+    const minOrder = st.minShippingMgaPerOrder;
+    const airFinal = Prisma.Decimal.max(airMga, minOrder);
+    const seaFinalMga = cnyToMga ? Prisma.Decimal.max(seaMgaAcc, minOrder) : null;
+    const confidence = usedDefaults > 0 ? 'ESTIMATED' : 'MEASURED';
     return {
-      fromProduct, usedDefaults,
+      fromProduct, usedDefaults, confidence, needsReview: usedDefaults > 0,
+      marginPct: { measured: st.marginMeasuredPct.toString(), estimated: st.marginEstimatedPct.toString() },
       weightKg: weight.toDecimalPlaces(3).toString(), volumeM3: volume.toDecimalPlaces(4).toString(), exchangeRate: cnyToMga?.toString() ?? null,
-      sea: { mode: 'SEA', costCny: seaCny.toDecimalPlaces(2).toString(), costMga: cnyToMga ? seaCny.mul(cnyToMga).toDecimalPlaces(0).toString() : null, daysMin: d.sMin, daysMax: d.sMax },
-      air: { mode: 'AIR', costMga: airMga.toDecimalPlaces(0).toString(), daysMin: d.aMin, daysMax: d.aMax },
+      sea: {
+        mode: 'SEA', costCny: seaCny.toDecimalPlaces(2).toString(), costMga: seaFinalMga ? seaFinalMga.toDecimalPlaces(0).toString() : null,
+        rawMga: cnyToMga ? rawSeaCny.mul(cnyToMga).toDecimalPlaces(0).toString() : null, daysMin: d.sMin, daysMax: d.sMax,
+      },
+      air: { mode: 'AIR', costMga: airFinal.toDecimalPlaces(0).toString(), rawMga: rawAirMga.toDecimalPlaces(0).toString(), daysMin: d.aMin, daysMax: d.aMax },
     };
   }
 }

@@ -63,6 +63,19 @@ const filteredRows = computed(() => {
   const q = search.value.trim().toLowerCase();
   return q ? rows.value.filter((r) => `${r.name} ${r.code}`.toLowerCase().includes(q)) : rows.value;
 });
+const settings = reactive<Record<string, any>>({ marginMeasuredPct: '10', marginEstimatedPct: '25', volumetricKgPerM3: '167', minShippingMgaPerItem: '3000', minShippingMgaPerOrder: '10000' });
+const setFields = [['marginMeasuredPct', 'Marge mesuré (%)'], ['marginEstimatedPct', 'Marge estimé (%)'], ['volumetricKgPerM3', 'Avion : kg par m³ volumétrique'], ['minShippingMgaPerItem', 'Minimum Ar / pièce'], ['minShippingMgaPerOrder', 'Minimum Ar / commande']] as const;
+async function loadSettings() { const r = await requestWithRefresh<Record<string, any>>('/api/admin/shipping-tariffs/settings'); Object.assign(settings, r.data ?? {}); }
+async function saveSettings() {
+  busy.value = true; note('');
+  try {
+    const body: Record<string, unknown> = {};
+    for (const [k] of setFields) body[k] = Number(settings[k]);
+    await requestWithRefresh('/api/admin/shipping-tariffs/settings', { method: 'PATCH', body });
+    note('Paramètres de sécurité enregistrés.'); await loadSettings();
+  } catch (error: any) { note(error?.data?.message || 'Enregistrement impossible.', true); }
+  finally { busy.value = false; }
+}
 const busy = ref(false);
 const message = ref('');
 const isError = ref(false);
@@ -80,7 +93,7 @@ async function signIn() {
   try {
     const result = await $fetch<ApiResult<{ accessToken: string }>>('/api/auth/login', { method: 'POST', body: { identifier: identifier.value, password: password.value }, headers: { 'x-locale': locale.value } });
     token.value = result.data.accessToken; password.value = '';
-    await loadRows();
+    await loadRows(); await loadSettings();
   } catch (error: any) { token.value = ''; note(error?.data?.message || 'Connexion refusée. Utilisez un compte administrateur.', true); }
   finally { busy.value = false; }
 }
@@ -113,7 +126,7 @@ async function signOut() {
   try { await $fetch('/api/auth/logout', { method: 'POST', headers: { 'x-locale': locale.value } }); } catch {}
   token.value = ''; rows.value = [];
 }
-onMounted(async () => { try { await renewAccessToken(); await loadRows(); } catch { token.value = ''; } });
+onMounted(async () => { try { await renewAccessToken(); await loadRows(); await loadSettings(); } catch { token.value = ''; } });
 useSeoMeta({ title: 'Administration · Tarifs transport' });
 </script>
 
@@ -131,6 +144,9 @@ useSeoMeta({ title: 'Administration · Tarifs transport' });
         <h1>Tarifs de transport par catégorie</h1>
         <p class="sh-intro">Bateau : CNY par m³ (converti en Ar au taux RMB). Avion : Ar par kg. Poids/volume par défaut = valeur par pièce quand le produit n’en a pas. La catégorie « Général » sert de repli.</p>
         <p v-if="message" class="sh-msg" :class="{ error: isError }" role="status">{{ message }}</p>
+        <form class="sh-card" @submit.prevent="saveSettings"><h2>Sécurité des estimations</h2>
+          <div class="sh-grid"><label v-for="[k, label] in setFields" :key="k">{{ label }}<input v-model="settings[k]" type="number" step="any" min="0"></label></div>
+          <div class="sh-actions"><button :disabled="busy">Enregistrer</button></div></form>
         <input v-model="search" class="sh-search" type="search" placeholder="Rechercher une catégorie (nom ou code)…" aria-label="Rechercher">
         <p class="sh-count">{{ filteredRows.length }} / {{ rows.length }} catégories</p>
         <article v-for="row in filteredRows" :key="row.id" class="sh-card">

@@ -18,6 +18,8 @@ export class ShippingController {
 @Roles(RoleType.ADMIN, RoleType.SUPER_ADMIN) @Controller('admin/shipping-tariffs')
 export class AdminShippingController {
   constructor(private readonly s: ShippingService) {}
+  @Get('settings') async getSettings() { return success(this.s.serSettings(await this.s.getSettings()), 'productImportsRetrieved'); }
+  @Patch('settings') async setSettings(@Body() b: Record<string, unknown>) { return success(await this.s.updateSettings(b ?? {}), 'productImportsRetrieved'); }
   @Get() async list() { return success(await this.s.list(), 'productImportsRetrieved'); }
   @Post() async create(@Body() b: Record<string, unknown>) { return success(await this.s.create(b ?? {}), 'productImportsRetrieved'); }
   @Patch(':id') async update(@Param('id') id: string, @Body() b: Record<string, unknown>) { return success(await this.s.update(id, b ?? {}), 'productImportsRetrieved'); }

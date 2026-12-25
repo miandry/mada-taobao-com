@@ -5,6 +5,8 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const items = [
   { to: '/admin/exchange-rate', label: 'Taux RMB / Ariary', icon: '¥' },
   { to: '/admin/shipping', label: 'Transport', icon: '🚢' },
+  { to: '/admin/orders', label: 'Commandes', icon: '📦' },
+  { to: '/admin/payment-settings', label: 'Paiement', icon: '💳' },
 ];
 watch(() => route.path, () => { open.value = false; });
 </script>

@@ -114,6 +114,7 @@ enum CartStatus {
 
 enum OrderStatus {
   DRAFT
+  PAYMENT_SUBMITTED
   PENDING_QUOTE
   QUOTED
   AWAITING_PAYMENT
@@ -951,12 +952,22 @@ model Order {
   estimatedShippingMga    Decimal?           @map("estimated_shipping_mga") @db.Decimal(16, 2)
   confirmedShippingMga    Decimal?           @map("confirmed_shipping_mga") @db.Decimal(16, 2)
   transportMode           String?            @map("transport_mode") @db.VarChar(8)
+  shippingConfidence      String?            @map("shipping_confidence") @db.VarChar(12)
+  shippingNeedsReview     Boolean            @default(false) @map("shipping_needs_review")
+  shippingRawMga          Decimal?           @map("shipping_raw_mga") @db.Decimal(16, 2)
+  shippingComplementMga   Decimal?           @map("shipping_complement_mga") @db.Decimal(16, 2)
+  shippingNote            String?            @map("shipping_note") @db.VarChar(500)
   exchangeRateUsed        Decimal            @map("exchange_rate_used") @db.Decimal(18, 8)
   deliveryAddressSnapshot Json               @map("delivery_address_snapshot")
   priceQuoteId            String?            @unique @map("price_quote_id") @db.Uuid
   placedAt                DateTime           @default(now()) @map("placed_at") @db.Timestamptz(3)
   paidAt                  DateTime?          @map("paid_at") @db.Timestamptz(3)
   cancelledAt             DateTime?          @map("cancelled_at") @db.Timestamptz(3)
+  paymentReference        String?            @map("payment_reference") @db.VarChar(80)
+  paymentMethodLabel      String?            @map("payment_method_label") @db.VarChar(40)
+  paymentProofPath        String?            @map("payment_proof_path")
+  paymentSubmittedAt      DateTime?          @map("payment_submitted_at") @db.Timestamptz(3)
+  paymentRejectReason     String?            @map("payment_reject_reason")
   cancellationReason      String?            @map("cancellation_reason")
   createdAt               DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1827,4 +1838,27 @@ model ShippingCategoryTariff {
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("shipping_category_tariffs")
+}
+
+model PaymentSetting {
+  method       String   @id @db.VarChar(20)
+  enabled      Boolean  @default(true)
+  phone        String   @default("") @db.VarChar(40)
+  accountName  String   @default("") @map("account_name") @db.VarChar(120)
+  instructions String   @default("") @db.VarChar(500)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("payment_settings")
+}
+
+model ShippingSetting {
+  id                    String   @id @default("default") @db.VarChar(20)
+  marginMeasuredPct     Decimal  @default(10) @map("margin_measured_pct") @db.Decimal(5, 2)
+  marginEstimatedPct    Decimal  @default(25) @map("margin_estimated_pct") @db.Decimal(5, 2)
+  volumetricKgPerM3     Decimal  @default(167) @map("volumetric_kg_per_m3") @db.Decimal(8, 2)
+  minShippingMgaPerItem  Decimal @default(3000) @map("min_shipping_mga_per_item") @db.Decimal(14, 2)
+  minShippingMgaPerOrder Decimal @default(10000) @map("min_shipping_mga_per_order") @db.Decimal(14, 2)
+  updatedAt             DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("shipping_settings")
 }
