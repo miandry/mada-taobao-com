@@ -57,7 +57,7 @@ async function requestWithRefresh<T>(
   }
 }
 
-type Ord = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentReference?: string; paymentMethod?: string; paymentSubmittedAt?: string; hasProof?: boolean; totalMga?: number | string; customer?: any; items?: { title: string; quantity: number }[]; shippingConfidence?: string; shippingNeedsReview?: boolean; shippingRawMga?: number | string; shippingComplementMga?: number | string; shippingNote?: string };
+type Ord = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentReference?: string; paymentMethod?: string; paymentSubmittedAt?: string; hasProof?: boolean; totalMga?: number | string; customer?: any; items?: { title: string; quantity: number }[]; shippingConfidence?: string; shippingNeedsReview?: boolean; shippingRawMga?: number | string; shippingComplementMga?: number | string; shippingNote?: string; shippingRealMga?: number | string | null };
 const rows = ref<Ord[]>([]);
 const tab = ref<'pending' | 'all'>('pending');
 const busy = ref(false);
@@ -65,11 +65,11 @@ const message = ref('');
 const isError = ref(false);
 const proofs = ref<Record<string, string>>({});
 const shipForm = reactive<Record<string, { c: string; n: string }>>({});
-const sf = (o: Ord) => (shipForm[o.id] ??= { c: String(Number(o.shippingComplementMga || 0)), n: o.shippingNote || '' });
+const sf = (o: Ord) => (shipForm[o.id] ??= { c: String(Number(o.shippingComplementMga || 0)), n: o.shippingNote || '', r: o.shippingRealMga != null ? String(Number(o.shippingRealMga)) : '' });
 async function saveShipping(o: Ord, reviewed: boolean) {
   const f = sf(o); busy.value = true; note('');
   try {
-    await requestWithRefresh(`/api/admin/orders/${o.id}/shipping`, { method: 'PATCH', body: { complementMga: Number(f.c || 0), note: f.n, reviewed } });
+    await requestWithRefresh(`/api/admin/orders/${o.id}/shipping`, { method: 'PATCH', body: { complementMga: Number(f.c || 0), note: f.n, reviewed, realMga: f.r === '' ? null : Number(f.r) } });
     delete shipForm[o.id]; note('Transport mis à jour.'); await load();
   } catch (e: any) { note(e?.data?.message || 'Action impossible.', true); }
   finally { busy.value = false; }
@@ -137,12 +137,12 @@ useSeoMeta({ title: 'Administration · Commandes' });
         <p v-if="!rows.length" class="sh-intro">Aucune commande.</p>
         <article v-for="o in rows" :key="o.id" class="sh-card">
           <h2>{{ o.orderNumber }} <small>· {{ nf(o.totalMga) }} Ar · {{ o.status }}</small></h2>
-          <p class="sh-intro">{{ who(o.customer) }}</p>
+          <p class="sh-intro">{{ who(o.customer) }} · <NuxtLink :to="`/admin/order/${o.id}`">Détails →</NuxtLink></p>
           <p v-for="(it, i) in (o.items || []).slice(0, 4)" :key="i" class="sh-intro" style="margin:2px 0">{{ it.title.slice(0, 80) }} × {{ it.quantity }}</p>
           <p v-if="o.paymentReference"><b>Réf. :</b> {{ o.paymentReference }} <span v-if="o.paymentMethod">· {{ o.paymentMethod }}</span></p>
           <div v-if="o.shippingConfidence" style="margin:8px 0;padding:10px;border:1px solid #e1eae3;border-radius:8px">
             <p style="margin:0 0 6px"><b>Transport :</b> <span :style="{ color: o.shippingNeedsReview ? '#a34532' : '#1a7545', fontWeight: 800 }">{{ o.shippingConfidence === 'ESTIMATED' ? 'Estimé' : 'Mesuré' }}{{ o.shippingNeedsReview ? ' · à vérifier' : ' · vérifié' }}</span> <span v-if="o.shippingRawMga" class="sh-intro">(brut {{ nf(o.shippingRawMga) }} Ar)</span></p>
-            <div class="sh-grid"><label>Complément (Ar, ± )<input v-model="sf(o).c" type="number" step="any"></label><label>Note<input v-model="sf(o).n" maxlength="500"></label></div>
+            <div class="sh-grid"><label>Complément (Ar, ± )<input v-model="sf(o).c" type="number" step="any"></label><label>Note<input v-model="sf(o).n" maxlength="500"></label><label>Coût réel payé (Ar)<input v-model="sf(o).r" type="number" step="any" min="0"></label></div>
             <div class="sh-actions"><button :disabled="busy" @click="saveShipping(o, true)">Valider le transport</button></div>
           </div>
           <img v-if="proofs[o.id]" :src="proofs[o.id]" alt="Preuve" style="max-width:100%;max-height:420px;border-radius:8px;margin:8px 0">
@@ -163,7 +163,7 @@ useSeoMeta({ title: 'Administration · Commandes' });
 </template>
 
 <style scoped>
-.sh-admin{min-height:100vh;background:#f4f7f3;color:#17372e;font-family:'DM Sans',Arial,sans-serif}.sh-head{height:64px;display:flex;align-items:center;gap:18px;padding:0 24px;background:#fff;border-bottom:1px solid #e3ebe4}.sh-head a{font-weight:800;color:#17372e;text-decoration:none}.sh-head a span{color:#087f78}.sh-head>span{color:#718079;font-size:13px}.sh-head button{margin-left:auto;border:0;background:none;font-weight:700;cursor:pointer}.sh-content{width:min(820px,calc(100% - 28px));margin:32px auto 80px}.sh-search{width:100%;margin-top:14px;box-sizing:border-box}.sh-count{margin:8px 0 0;font-size:12px;color:#78877e}.sh-intro{color:#687a70;font-size:13px;line-height:1.6}.sh-card{margin-top:18px;padding:20px;background:#fff;border:1px solid #e1eae3;border-radius:14px}.sh-card h2{margin:0 0 14px;font-size:17px}.sh-card h2 small{color:#78877e;font-weight:500}.sh-login{max-width:420px;margin:0 auto;display:grid;gap:14px}.sh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#43584d}input{height:40px;padding:0 10px;border:1px solid #bdcec2;border-radius:8px;font:inherit}.sh-actions{display:flex;gap:10px;margin-top:14px}button{min-height:40px;padding:0 16px;border:0;border-radius:8px;background:#087f78;color:#fff;font-weight:800;cursor:pointer}button.danger{background:#a34532}button:disabled{opacity:.6}.sh-msg{padding:10px 12px;border-radius:8px;background:#effaf2;color:#1a7545;font-size:13px}.sh-msg.error{background:#fff4f0;color:#a34532}
+.sh-admin{min-height:100vh;background:#f4f7f3;color:#17372e;font-family:'DM Sans',Arial,sans-serif}.sh-head{height:64px;display:flex;align-items:center;gap:18px;padding:0 24px;background:#fff;border-bottom:1px solid #e3ebe4}.sh-head a{font-weight:800;color:#17372e;text-decoration:none}.sh-head a span{color:#087f78}.sh-head>span{color:#718079;font-size:13px}.sh-head button{margin-left:auto;border:0;background:none;font-weight:700;cursor:pointer}.sh-content{width:min(820px,calc(100% - 28px));margin:32px auto 80px}.sh-search{width:100%;margin-top:14px;box-sizing:border-box}.sh-count{margin:8px 0 0;font-size:12px;color:#78877e}.sh-intro{color:#687a70;font-size:13px;line-height:1.6}.sh-card{margin-top:18px;padding:20px;background:#fff;border:1px solid #e1eae3;border-radius:14px}.sh-card h2{margin:0 0 14px;font-size:17px}.sh-card h2 small{color:#78877e;font-weight:500}.sh-login{max-width:420px;margin:0 auto;display:grid;gap:14px}.sh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}label{display:grid;gap:6px;font-size:12px;font-weight:700;color:#43584d}input{height:40px;padding:0 10px;border:1px solid #bdcec2;border-radius:8px;font:inherit}.sh-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.sh-card{min-width:0;overflow-wrap:anywhere}button{min-height:40px;padding:0 16px;border:0;border-radius:8px;background:#087f78;color:#fff;font-weight:800;cursor:pointer}button.danger{background:#a34532}button:disabled{opacity:.6}.sh-msg{padding:10px 12px;border-radius:8px;background:#effaf2;color:#1a7545;font-size:13px}.sh-msg.error{background:#fff4f0;color:#a34532}
 .sh-check{display:flex;align-items:center;gap:8px;margin-top:12px}.sh-check input{height:auto}
 button.off{background:#e3ebe4;color:#17372e}select{height:40px;border:1px solid #bdcec2;border-radius:8px;padding:0 8px;font:inherit}
 </style>

@@ -57,7 +57,7 @@ function authHeaders() { return { authorization: `Bearer ${auth.accessToken.valu
 async function loadEstimate() {
   estLoading.value = true;
   try {
-    const r = await $fetch<{ data: Estimate }>('/api/shipping/estimate', { method: 'POST', body: { items: lines.value.map((l) => ({ quantity: l.quantity })) } });
+    const r = await $fetch<{ data: Estimate }>('/api/shipping/estimate', { method: 'POST', body: { items: lines.value.map((l) => ({ quantity: l.quantity, title: (l as any).title })) } });
     est.value = r.data;
   } catch { est.value = null; } finally { estLoading.value = false; }
 }
@@ -67,6 +67,13 @@ async function toInfo() {
   await auth.restore(locale.value);
   if (!auth.signedIn.value) { sessionStorage.setItem('mada-after-login', '/commande'); sessionStorage.setItem('mada-order-resume', '1'); await navigateTo('/connexion'); return; }
   step.value = 'info';
+  if (!contactPhone.value || !contactName.value) {
+    try {
+      const r = await $fetch<{ phone?: string; name?: string }>('/api/me', { headers: authHeaders() });
+      if (!contactPhone.value && r.phone) contactPhone.value = r.phone;
+      if (!contactName.value && r.name) contactName.value = r.name;
+    } catch { /* ignore */ }
+  }
 }
 function toPayment() {
   if (!phoneOk.value) { error.value = fr.value ? 'Numéro invalide (ex : 034 12 345 67)' : 'Laharana tsy mety (oh: 034 12 345 67)'; return; }
@@ -227,7 +234,8 @@ onMounted(async () => {
       <section v-else class="order-card order-done">
         <span style="font-size:48px" aria-hidden="true">✅</span>
         <h2>{{ fr ? 'Commande enregistrée' : 'Voarakitra ny kaomandy' }}</h2>
-        <p v-if="order">N° <strong>{{ order.orderNumber }}</strong></p>
+        <p v-if="order">N° <strong>{{ order.orderNumber }}</strong> <button type="button" class="button" @click="copy(order.orderNumber, 'ref')">{{ copied === 'ref' ? (fr ? 'Copié ✓' : 'Voadika ✓') : (fr ? 'Copier' : 'Adikao') }}</button></p>
+        <p v-if="order && !proofSent" class="order-err" style="color:#7a5200">{{ fr ? '⚠ Indiquez cette référence dans la « description / motif » de votre paiement.' : '⚠ Soraty ao amin\'ny « description / motif » ny fandoavana ity référence ity.' }}</p>
         <p v-if="payRef?.paymentReference">{{ fr ? 'Référence de paiement' : 'Tsiahy fandoavana' }} : <strong>{{ payRef.paymentReference }}</strong></p>
         <template v-if="!proofSent">
           <p>{{ fr ? 'Effectuez le paiement avec le numéro indiqué, puis cliquez sur « J’ai payé » en joignant la référence et la capture.' : 'Alefaso ny fandoavana, avy eo ampidiro ny tsiahy sy ny sary.' }}</p>
@@ -238,6 +246,8 @@ onMounted(async () => {
             <p v-if="error" class="order-err">{{ error }}</p>
             <button type="button" class="button button-primary" :disabled="busy" @click="submitProof">{{ busy ? '…' : (fr ? 'J’ai payé' : 'Efa nandoa aho') }}</button>
           </div>
+          <p style="font-size:13px;color:#666">{{ fr ? 'Commande enregistrée sans paiement : vous pouvez discuter avec nous puis payer plus tard.' : 'Voarakitra ny kaomandy tsy nandoa : afaka mifampiresaka aloha, avy eo mandoa any aoriana.' }}</p>
+          <NuxtLink class="button" to="/commandes">{{ fr ? 'Payer plus tard' : 'Handoa tatỳ aoriana' }}</NuxtLink>
         </template>
         <template v-else>
           <p><strong>{{ fr ? 'En attente de validation' : 'Miandry fanamarinana' }}</strong></p>

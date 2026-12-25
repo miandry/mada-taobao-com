@@ -65,6 +65,8 @@ const filteredRows = computed(() => {
 });
 const settings = reactive<Record<string, any>>({ marginMeasuredPct: '10', marginEstimatedPct: '25', volumetricKgPerM3: '167', minShippingMgaPerItem: '3000', minShippingMgaPerOrder: '10000' });
 const setFields = [['marginMeasuredPct', 'Marge mesuré (%)'], ['marginEstimatedPct', 'Marge estimé (%)'], ['volumetricKgPerM3', 'Avion : kg par m³ volumétrique'], ['minShippingMgaPerItem', 'Minimum Ar / pièce'], ['minShippingMgaPerOrder', 'Minimum Ar / commande']] as const;
+const calib = ref<any[]>([]);
+async function loadCalib() { try { const r = await requestWithRefresh<any[]>('/api/admin/shipping-tariffs/calibration'); calib.value = r.data ?? []; } catch { calib.value = []; } }
 async function loadSettings() { const r = await requestWithRefresh<Record<string, any>>('/api/admin/shipping-tariffs/settings'); Object.assign(settings, r.data ?? {}); }
 async function saveSettings() {
   busy.value = true; note('');
@@ -126,7 +128,7 @@ async function signOut() {
   try { await $fetch('/api/auth/logout', { method: 'POST', headers: { 'x-locale': locale.value } }); } catch {}
   token.value = ''; rows.value = [];
 }
-onMounted(async () => { try { await renewAccessToken(); await loadRows(); await loadSettings(); } catch { token.value = ''; } });
+onMounted(async () => { try { await renewAccessToken(); await loadRows(); await loadSettings(); await loadCalib(); } catch { token.value = ''; } });
 useSeoMeta({ title: 'Administration · Tarifs transport' });
 </script>
 
@@ -157,6 +159,12 @@ useSeoMeta({ title: 'Administration · Tarifs transport' });
         <form class="sh-card" @submit.prevent="add"><h2>Nouvelle catégorie</h2>
           <div class="sh-grid"><label>Code<input v-model="draft.code" placeholder="ex. vetements" required></label><label>Nom<input v-model="draft.name" placeholder="Vêtements" required></label></div>
           <div class="sh-actions"><button :disabled="busy">Ajouter</button></div></form>
+        <article class="sh-card"><h2>Calibration estimé vs réel</h2>
+          <p class="sh-intro">Renseignez « Coût réel payé » sur les commandes. Marge suggérée = réel / brut − 1 (fiable dès 5 commandes).</p>
+          <p v-if="!calib.length" class="sh-intro">Pas encore de données.</p>
+          <table v-else style="width:100%;font-size:13px;border-collapse:collapse"><thead><tr><th align="left">Catégorie</th><th>Mode</th><th>Cmd</th><th>Estimé</th><th>Réel</th><th>Réel/Est.</th><th>Marge suggérée</th></tr></thead>
+            <tbody><tr v-for="c in calib" :key="c.category + c.mode"><td>{{ c.category }}</td><td align="center">{{ c.mode }}</td><td align="center">{{ c.count }}</td><td align="right">{{ Math.round(c.estimated) }}</td><td align="right">{{ Math.round(c.real) }}</td><td align="center">{{ c.ratioRealOverEstimated ?? '—' }}</td><td align="center">{{ c.suggestedMarginPct ?? '—' }}% {{ c.reliable ? '' : '(peu fiable)' }}</td></tr></tbody></table>
+        </article>
       </template>
     </section>
   </main>

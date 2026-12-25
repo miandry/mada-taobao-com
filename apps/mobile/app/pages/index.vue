@@ -66,7 +66,7 @@ const shipBusy = ref(false);
 async function loadShipEstimate() {
   shipBusy.value = true;
   try {
-    const r = await $fetch<{ data: ShipEst }>('/api/shipping/estimate', { method: 'POST', body: { items: selectedLines.value.map((l) => ({ quantity: l.quantity, weightKg: l.weightKg, volumeM3: l.volumeM3 })) } });
+    const r = await $fetch<{ data: ShipEst }>('/api/shipping/estimate', { method: 'POST', body: { items: selectedLines.value.map((l) => ({ quantity: l.quantity, weightKg: l.weightKg, volumeM3: l.volumeM3, title: l.title })) } });
     shipEstimate.value = r.data;
   } catch { shipEstimate.value = null; } finally { shipBusy.value = false; }
 }
@@ -131,6 +131,11 @@ async function submitProof(orderId?: string) {
 type MyOrder = { id: string; orderNumber: string; status: string; paymentStatus: string; paymentReference?: string; paymentRejectReason?: string; hasProof?: boolean; totalMga: string | number; placedAt: string; itemCount: number; items: { title: string; quantity: number; image?: string | null; platform?: string; sourceUrl?: string; sku?: string | null; externalProductId?: string | null; unitPriceCny?: string; unitPriceMga?: string }[]; history: { status: string; at: string }[] };
 const myOrders = ref<MyOrder[]>([]);
 const ordersLoading = ref(false);
+const orderFilter = ref<'all' | 'pay' | 'progress' | 'done'>('all');
+const orderFilters = [{ key: 'all', fr: 'Toutes', mg: 'Rehetra' }, { key: 'pay', fr: 'À payer', mg: 'Haloa' }, { key: 'progress', fr: 'En cours', mg: 'Mandeha' }, { key: 'done', fr: 'Terminées', mg: 'Vita' }] as const;
+const UNPAID_STATUSES = ['AWAITING_PAYMENT', 'PENDING_QUOTE', 'QUOTED', 'DRAFT'];
+const orderIsUnpaid = (o: MyOrder) => UNPAID_STATUSES.includes(o.status);
+const shownOrders = computed(() => myOrders.value.filter((o) => orderFilter.value === 'all' ? true : orderFilter.value === 'pay' ? orderIsUnpaid(o) : orderFilter.value === 'done' ? ['DELIVERED', 'RECEIVED', 'COMPLETED', 'CANCELLED'].includes(o.status) : !orderIsUnpaid(o) && !['DELIVERED', 'RECEIVED', 'COMPLETED', 'CANCELLED'].includes(o.status)));
 const trackSteps = ['PURCHASING', 'SHIPPED_TO_MG', 'AT_MG_WAREHOUSE', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 const trackLabels = computed(() => locale.value === 'mg' ? ['Novidiana tany Shina', 'Eny an-dalana mankany Madagasikara', 'Tonga ny entana', 'Fanaterana', 'Voaray'] : ['Achat produit en Chine', 'Produit en route vers Mada', 'Arrivée du produit', 'Livraison', 'Réception']);
 function orderStage(o: MyOrder) { return trackSteps.indexOf(o.status); }
@@ -164,6 +169,8 @@ function detailSteps(o: MyOrder) {
   if (!submitted && o.status !== 'CANCELLED') rows[1].current = true;
   return rows;
 }
+const refCopied = ref(false);
+async function copyRef(v: string) { try { await navigator.clipboard.writeText(v); } catch { const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch {} t.remove(); } refCopied.value = true; setTimeout(() => (refCopied.value = false), 1800); }
 function payAgain(o: MyOrder) { placedOrder.value = { id: o.id, orderNumber: o.orderNumber }; proofSent.value = false; screen.value = 'payment'; }
 watch([tab, screen, accessToken], () => { if (tab.value === 'orders' && screen.value === 'main') loadOrders(); });
 const contactPhone = ref('');
@@ -727,7 +734,12 @@ async function syncFavsAfterLogin() {
 const isAdmin = ref(false);
 watch(accessToken, async (token) => {
   if (!token) { isAdmin.value = false; return; }
-  try { const r = await $fetch<{ isAdmin: boolean }>('/api/me', { headers: { authorization: `Bearer ${token}` } }); isAdmin.value = Boolean(r.isAdmin); }
+  try {
+    const r = await $fetch<{ isAdmin: boolean; phone?: string; name?: string }>('/api/me', { headers: { authorization: `Bearer ${token}` } });
+    isAdmin.value = Boolean(r.isAdmin);
+    if (!contactPhone.value && r.phone) contactPhone.value = r.phone;
+    if (!contactName.value && r.name) contactName.value = r.name;
+  }
   catch { isAdmin.value = false; }
 }, { immediate: true });
 watch(accessToken, (token, previous) => {
@@ -954,11 +966,18 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
         <section v-else class="search-page">
           <p v-if="ordersLoading && !myOrders.length">…</p>
           <p v-else-if="!myOrders.length">{{ locale === 'mg' ? 'Mbola tsy misy kaomandy.' : 'Aucune commande pour le moment.' }}</p>
-          <article v-for="o in myOrders" :key="o.id" class="order-card" @click="openOrder(o)">
-            <div class="order-card-top"><div class="order-box-icon">⬡</div><div><small>{{ copy.orderNumber }} n° {{ o.orderNumber }}</small><strong>{{ o.items.map((i) => i.title).join(', ').slice(0, 80) }}</strong><span class="transit-chip">{{ orderBadge(o) }}</span></div></div>
-            <p class="order-date">{{ o.itemCount }} article(s) · {{ mgaText(Number(o.totalMga)) }} Ar · {{ new Date(o.placedAt).toLocaleDateString() }}</p>
-            <p v-if="o.paymentRejectReason && (o.status === 'AWAITING_PAYMENT' || o.status === 'PENDING_QUOTE' || o.status === 'QUOTED')" class="proof-reject">✕ {{ o.paymentRejectReason }}</p>
-            <button v-if="['AWAITING_PAYMENT','PENDING_QUOTE','QUOTED','DRAFT'].includes(o.status)" class="primary-button" style="width:100%" @click.stop="payAgain(o)">{{ locale === 'mg' ? 'Handoa / handefa porofo' : 'Payer / envoyer la preuve' }}</button>
+          <div class="mo-chips"><button v-for="f in orderFilters" :key="f.key" type="button" class="mo-chip" :class="{ active: orderFilter === f.key }" @click="orderFilter = f.key">{{ locale === 'mg' ? f.mg : f.fr }}</button></div>
+          <p v-if="myOrders.length && !shownOrders.length" class="mo-empty">{{ locale === 'mg' ? 'Tsy misy kaomandy amin\'io sokajy io.' : 'Aucune commande dans cette catégorie.' }}</p>
+          <article v-for="o in shownOrders" :key="o.id" class="mo-card" @click="openOrder(o)">
+            <header class="mo-head"><span class="mo-num">{{ copy.orderNumber }} n° {{ o.orderNumber }}</span><span class="mo-status" :class="{ warn: orderIsUnpaid(o) }">{{ orderBadge(o) }}</span></header>
+            <div v-for="(it, idx) in o.items.slice(0, 2)" :key="idx" class="mo-item">
+              <span class="mo-thumb"><img v-if="it.image" :src="it.image" :alt="it.title" loading="lazy"><b v-else>⬡</b></span>
+              <div class="mo-info"><div class="mo-title-row"><strong>{{ it.title }}</strong><em v-if="it.unitPriceMga">{{ mgaText(Number(it.unitPriceMga)) }} Ar</em><em v-else-if="it.unitPriceCny">¥{{ it.unitPriceCny }}</em></div><small v-if="it.platform">{{ it.platform }}</small><span class="mo-qty">×{{ it.quantity }}</span></div>
+            </div>
+            <p v-if="o.items.length > 2" class="mo-more">+ {{ o.items.length - 2 }} {{ locale === 'mg' ? 'vokatra hafa' : 'autre(s) article(s)' }}</p>
+            <p v-if="o.paymentRejectReason && orderIsUnpaid(o)" class="proof-reject">✕ {{ o.paymentRejectReason }}</p>
+            <p class="mo-total"><span>{{ new Date(o.placedAt).toLocaleDateString() }} · {{ o.itemCount }} {{ locale === 'mg' ? 'vokatra' : 'article(s)' }}</span><span>{{ locale === 'mg' ? 'Totaly' : 'Total' }} <b>{{ mgaText(Number(o.totalMga)) }} Ar</b></span></p>
+            <footer class="mo-actions"><button type="button" class="mo-btn" @click.stop="openOrder(o)">{{ locale === 'mg' ? 'Antsipiriany' : 'Détails' }}</button><button v-if="orderIsUnpaid(o)" type="button" class="mo-btn main" @click.stop="payAgain(o)">{{ locale === 'mg' ? 'Handoa / porofo' : 'Payer / preuve' }}</button></footer>
           </article>
         </section>
       </template>
@@ -1037,6 +1056,10 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
           <nav class="stepper" aria-label="steps"><button v-for="(l, i) in stepLabels" :key="i" type="button" class="step" :class="{ active: i === stepIdx, done: i < stepIdx || (placedOrder && i < 2), clickable: canGoStep(i) }" :disabled="!canGoStep(i)" @click="goStep(i)"><b>{{ i < stepIdx ? '✓' : i + 1 }}</b><span>{{ l }}</span></button></nav>
           <h2>{{ locale === 'mg' ? 'Fandoavana' : 'Paiement' }}</h2>
           <p v-if="placedOrder">{{ locale === 'mg' ? 'Kaomandy' : 'Commande' }} <strong>{{ placedOrder.orderNumber }}</strong> {{ locale === 'mg' ? 'voaray.' : 'enregistrée.' }}</p>
+          <div v-if="placedOrder" class="ref-box">
+            <small>{{ locale === 'mg' ? 'Soraty ao amin\'ny « description / motif » ny fandoavana ity référence ity:' : 'Indiquez cette référence dans la « description / motif » du paiement :' }}</small>
+            <div class="ref-row"><strong class="ref-code">{{ placedOrder.orderNumber }}</strong><button type="button" class="ref-copy" @click="copyRef(placedOrder.orderNumber)">{{ refCopied ? (locale === 'mg' ? 'Voadika ✓' : 'Copié ✓') : (locale === 'mg' ? 'Adikao' : 'Copier') }}</button></div>
+          </div>
           <p>{{ locale === 'mg' ? 'Safidio ny fomba fandoavana:' : 'Choisissez un moyen de paiement :' }}</p>
           <div v-if="payVisible('MVOLA')" class="pay-method">
             <button class="primary-button" :class="{ 'pay-selected': payMethod === 'MVOLA' }" style="margin:6px 0;width:100%" @click="payMethod = 'MVOLA'"><img src="/pay/mvola.svg" alt="" class="pay-logo">MVola</button>
@@ -1068,7 +1091,8 @@ useSeoMeta({ title: () => locale.value === 'fr' ? 'MadaTaobao — Application mo
             <img v-if="proofData" :src="proofData" alt="" class="proof-preview" />
             <button class="primary-button" style="width:100%" :disabled="payBusy" @click="submitProof()">{{ locale === 'mg' ? 'Handefa ny porofo' : 'Envoyer la preuve de paiement' }}</button>
           </section>
-          <button type="button" class="estimate-link" @click="screen = 'main'">{{ locale === 'mg' ? 'Mba handoa tatỳ aoriana' : 'Payer plus tard' }}</button>
+          <button type="button" class="primary-button pay-later" style="width:100%;background:#fff;color:#111;border:1px solid #ccc" @click="openTab('orders')">{{ locale === 'mg' ? 'Handoa tatỳ aoriana (efa voarakitra ny kaomandy)' : 'Payer plus tard (commande déjà enregistrée)' }}</button>
+          <p class="muted" style="text-align:center;font-size:12px">{{ locale === 'mg' ? 'Voarakitra ny kaomandinao. Afaka mifampiresaka aloha ianao, avy eo mandoa avy ao amin\'ny « Kaomandy ».' : 'Votre commande est enregistrée sans paiement. Vous pouvez en discuter, puis payer plus tard depuis l’onglet « Commandes ».' }}</p>
         </section>
       </template>
       <template v-else-if="screen === 'orderDetail'">

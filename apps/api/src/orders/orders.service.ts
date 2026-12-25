@@ -60,8 +60,10 @@ export class OrdersService {
     const mode = parseMode((body as { transportMode?: unknown })?.transportMode);
     let shippingMga: Prisma.Decimal | null = null;
     let shipMeta: { confidence: string; needsReview: boolean; raw: Prisma.Decimal | null } | null = null;
+    let shipCat: string | null = null;
     if (mode) {
-      const est = await this.shipping.estimate(raw.map((e) => ({ quantity: (e as { quantity?: unknown })?.quantity, categoryCode: (e as { categoryCode?: unknown })?.categoryCode, weightKg: (e as { weightKg?: unknown })?.weightKg, volumeM3: (e as { volumeM3?: unknown })?.volumeM3 })));
+      shipCat = raw.map((e) => (e as { categoryCode?: unknown })?.categoryCode).find((c): c is string => typeof c === 'string' && c.length > 0)?.slice(0, 60) ?? null;
+      const est = await this.shipping.estimate(raw.map((e) => ({ quantity: (e as { quantity?: unknown })?.quantity, categoryCode: (e as { categoryCode?: unknown })?.categoryCode, weightKg: (e as { weightKg?: unknown })?.weightKg, volumeM3: (e as { volumeM3?: unknown })?.volumeM3, title: (e as { title?: unknown })?.title })));
       const v = mode === 'SEA' ? est.sea.costMga : est.air.costMga;
       if (v === null) throw new ServiceUnavailableException('exchange_rate_unavailable');
       shippingMga = new Prisma.Decimal(v);
@@ -72,7 +74,8 @@ export class OrdersService {
     const phone = text((body as { contactPhone?: unknown })?.contactPhone, 32, true)!.replace(/[\s.-]/g, '');
     if (!/^(\+261|0)3[2-9]\d{7}$/.test(phone)) throw new BadRequestException('invalid_phone');
     const contact = { contactPhone: phone, contactName: text((body as { contactName?: unknown })?.contactName, 120) } as Prisma.InputJsonObject;
-    const orderNumber = `MT-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${randomBytes(3).toString('hex').toUpperCase()}`;
+    const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O/1/I/L: easy to type in a payment description
+    const orderNumber = 'MT' + Array.from(randomBytes(6), (b) => ALPHABET[b % ALPHABET.length]).join('');
 
     const order = await this.prisma.$transaction(async (tx) => {
       await tx.currency.upsert({ where: { code: CurrencyCode.MGA }, update: {}, create: { code: CurrencyCode.MGA, name: 'Malagasy Ariary', symbol: 'Ar', decimalPlaces: 0 } });
@@ -80,7 +83,7 @@ export class OrdersService {
         data: {
           orderNumber, userId, status: OrderStatus.PENDING_QUOTE, fulfillmentType: FulfillmentType.DIRECT_PURCHASE,
           currencyCode: CurrencyCode.MGA, estimatedSubtotalCny: subtotalCny, estimatedTotalMga: totalMga,
-          serviceFeeMga: new Prisma.Decimal(0), transportMode: mode, estimatedShippingMga: shippingMga, shippingConfidence: shipMeta?.confidence ?? null, shippingNeedsReview: shipMeta?.needsReview ?? false, shippingRawMga: shipMeta?.raw ?? null, exchangeRateUsed: rateValue, deliveryAddressSnapshot: contact, placedAt: new Date(),
+          serviceFeeMga: new Prisma.Decimal(0), transportMode: mode, estimatedShippingMga: shippingMga, shippingConfidence: shipMeta?.confidence ?? null, shippingNeedsReview: shipMeta?.needsReview ?? false, shippingRawMga: shipMeta?.raw ?? null, shippingCategoryCode: shipCat, exchangeRateUsed: rateValue, deliveryAddressSnapshot: contact, placedAt: new Date(),
           items: {
             create: lines.map((l) => ({
               productTitleSnapshot: l.title, variantTitleSnapshot: l.sku, sourcePlatformSnapshot: l.platform,
@@ -142,6 +145,12 @@ export class OrdersService {
     return { buf, type: buf[0] === 0x89 ? 'image/png' : 'image/jpeg' };
   }
 
+  async adminGet(id: string) {
+    const r = await this.prisma.order.findUnique({ where: { id }, include: { items: true, user: true, statusHistory: { orderBy: { createdAt: 'asc' } } } });
+    if (!r) throw new NotFoundException('Order not found');
+    return { ...this.serialize(r), customer: r.deliveryAddressSnapshot ?? null };
+  }
+
   async adminList(status?: string) {
     const where = status === 'pending' ? { status: OrderStatus.PAYMENT_SUBMITTED } : {};
     const rows = await this.prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100, include: { items: true, user: true, statusHistory: { orderBy: { createdAt: 'asc' } } } });
@@ -185,7 +194,7 @@ export class OrdersService {
     return this.get(null, id);
   }
 
-  async adminSetShipping(adminId: string, id: string, body: { complementMga?: unknown; note?: unknown; reviewed?: unknown }) {
+  async adminSetShipping(adminId: string, id: string, body: { complementMga?: unknown; note?: unknown; reviewed?: unknown; realMga?: unknown }) {
     const o = await this.prisma.order.findUnique({ where: { id } });
     if (!o) throw new NotFoundException('order_not_found');
     const c = Number(body?.complementMga ?? 0);
@@ -193,7 +202,17 @@ export class OrdersService {
     const newComp = new Prisma.Decimal(Math.round(c));
     const oldComp = o.shippingComplementMga ?? new Prisma.Decimal(0);
     const note = typeof body?.note === 'string' ? body.note.trim().slice(0, 500) || null : null;
+    let realMga: Prisma.Decimal | null | undefined;
+    if (body?.realMga !== undefined) {
+      if (body.realMga === null || body.realMga === '') realMga = null;
+      else {
+        const rv = Number(body.realMga);
+        if (!Number.isFinite(rv) || rv < 0 || rv > 1_000_000_000) throw new BadRequestException('invalid_real_cost');
+        realMga = new Prisma.Decimal(Math.round(rv));
+      }
+    }
     await this.prisma.order.update({ where: { id }, data: {
+      ...(realMga !== undefined ? { shippingRealMga: realMga } : {}),
       shippingComplementMga: newComp, shippingNote: note, shippingNeedsReview: body?.reviewed === false ? true : false,
       estimatedTotalMga: o.estimatedTotalMga.add(newComp).sub(oldComp),
     } });
@@ -201,13 +220,13 @@ export class OrdersService {
     return this.get(null, id);
   }
 
-  private serialize(o: { id: string; orderNumber: string; status: string; paymentStatus?: string; paymentReference?: string | null; paymentMethodLabel?: string | null; paymentSubmittedAt?: Date | null; paymentRejectReason?: string | null; paymentProofPath?: string | null; statusHistory?: { toStatus: string; createdAt: Date }[]; estimatedSubtotalCny: Prisma.Decimal; estimatedTotalMga: Prisma.Decimal; estimatedShippingMga: Prisma.Decimal | null; transportMode: string | null; shippingConfidence?: string | null; shippingNeedsReview?: boolean; shippingRawMga?: Prisma.Decimal | null; shippingComplementMga?: Prisma.Decimal | null; shippingNote?: string | null; placedAt: Date | null; createdAt: Date; items: { productTitleSnapshot: string; quantity: number; imageUrlSnapshot?: string | null; sourcePlatformSnapshot: string; sourceUrlSnapshot: string; variantTitleSnapshot?: string | null; variantAttributesSnapshot?: unknown; unitPriceCnySnapshot: Prisma.Decimal; unitPriceMgaEstimate: Prisma.Decimal }[] }) {
+  private serialize(o: { id: string; orderNumber: string; status: string; paymentStatus?: string; paymentReference?: string | null; paymentMethodLabel?: string | null; paymentSubmittedAt?: Date | null; paymentRejectReason?: string | null; paymentProofPath?: string | null; statusHistory?: { toStatus: string; createdAt: Date }[]; estimatedSubtotalCny: Prisma.Decimal; estimatedTotalMga: Prisma.Decimal; estimatedShippingMga: Prisma.Decimal | null; transportMode: string | null; shippingConfidence?: string | null; shippingNeedsReview?: boolean; shippingRawMga?: Prisma.Decimal | null; shippingComplementMga?: Prisma.Decimal | null; shippingNote?: string | null; shippingRealMga?: Prisma.Decimal | null; placedAt: Date | null; createdAt: Date; items: { productTitleSnapshot: string; quantity: number; imageUrlSnapshot?: string | null; sourcePlatformSnapshot: string; sourceUrlSnapshot: string; variantTitleSnapshot?: string | null; variantAttributesSnapshot?: unknown; unitPriceCnySnapshot: Prisma.Decimal; unitPriceMgaEstimate: Prisma.Decimal }[] }) {
     return {
       id: o.id, orderNumber: o.orderNumber, status: o.status,
       paymentStatus: o.paymentStatus ?? null, paymentReference: o.paymentReference ?? null, paymentMethod: o.paymentMethodLabel ?? null,
       paymentSubmittedAt: o.paymentSubmittedAt ?? null, paymentRejectReason: o.paymentRejectReason ?? null, hasProof: !!o.paymentProofPath,
       history: (o.statusHistory ?? []).map((h) => ({ status: h.toStatus, at: h.createdAt })),
-      subtotalCny: o.estimatedSubtotalCny.toString(), transportMode: o.transportMode, shippingMga: o.estimatedShippingMga?.toString() ?? null, shippingConfidence: o.shippingConfidence ?? null, shippingNeedsReview: o.shippingNeedsReview ?? false, shippingRawMga: o.shippingRawMga?.toString() ?? null, shippingComplementMga: o.shippingComplementMga?.toString() ?? null, shippingNote: o.shippingNote ?? null, totalMga: o.estimatedTotalMga.toString(),
+      subtotalCny: o.estimatedSubtotalCny.toString(), transportMode: o.transportMode, shippingMga: o.estimatedShippingMga?.toString() ?? null, shippingConfidence: o.shippingConfidence ?? null, shippingNeedsReview: o.shippingNeedsReview ?? false, shippingRawMga: o.shippingRawMga?.toString() ?? null, shippingComplementMga: o.shippingComplementMga?.toString() ?? null, shippingNote: o.shippingNote ?? null, shippingRealMga: o.shippingRealMga?.toString() ?? null, totalMga: o.estimatedTotalMga.toString(),
       placedAt: o.placedAt ?? o.createdAt, itemCount: o.items.reduce((s, i) => s + i.quantity, 0),
       items: o.items.map((i) => ({ title: i.productTitleSnapshot, quantity: i.quantity, image: i.imageUrlSnapshot ?? null, platform: i.sourcePlatformSnapshot, sourceUrl: i.sourceUrlSnapshot, sku: i.variantTitleSnapshot ?? null, externalProductId: ((i.variantAttributesSnapshot as { externalProductId?: string } | null)?.externalProductId) ?? null, unitPriceCny: i.unitPriceCnySnapshot.toString(), unitPriceMga: i.unitPriceMgaEstimate.toString() })),
     };

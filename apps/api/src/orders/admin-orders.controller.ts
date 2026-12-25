@@ -21,6 +21,11 @@ export class AdminOrdersController {
     return success(await this.service.adminList(status), 'productImportsRetrieved');
   }
 
+  @Get(':id')
+  async detail(@Param('id') id: string) {
+    return success(await this.service.adminGet(id), 'productImportsRetrieved');
+  }
+
   @Get(':id/payment-proof')
   async proofImg(@Param('id') id: string, @Res() res: Response) {
     const { buf, type } = await this.service.proofImage(null, id);
@@ -40,7 +45,7 @@ export class AdminOrdersController {
   }
 
   @Patch(':id/shipping')
-  async shipping(@CurrentUser() u: AuthenticatedUser, @Param('id') id: string, @Body() body: { complementMga?: unknown; note?: unknown; reviewed?: unknown }) {
+  async shipping(@CurrentUser() u: AuthenticatedUser, @Param('id') id: string, @Body() body: { complementMga?: unknown; note?: unknown; reviewed?: unknown; realMga?: unknown }) {
     return success(await this.service.adminSetShipping(u.id, id, body ?? {}), 'productImportsRetrieved');
   }
 

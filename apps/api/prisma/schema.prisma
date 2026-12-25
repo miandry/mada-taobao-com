@@ -957,6 +957,8 @@ model Order {
   shippingRawMga          Decimal?           @map("shipping_raw_mga") @db.Decimal(16, 2)
   shippingComplementMga   Decimal?           @map("shipping_complement_mga") @db.Decimal(16, 2)
   shippingNote            String?            @map("shipping_note") @db.VarChar(500)
+  shippingRealMga         Decimal?           @map("shipping_real_mga") @db.Decimal(16, 2)
+  shippingCategoryCode    String?            @map("shipping_category_code") @db.VarChar(60)
   exchangeRateUsed        Decimal            @map("exchange_rate_used") @db.Decimal(18, 8)
   deliveryAddressSnapshot Json               @map("delivery_address_snapshot")
   priceQuoteId            String?            @unique @map("price_quote_id") @db.Uuid
@@ -1861,4 +1863,27 @@ model ShippingSetting {
   updatedAt             DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("shipping_settings")
+}
+
+model ProductShippingEstimate {
+  key           String   @id @db.VarChar(64)
+  titleSnapshot String   @map("title_snapshot") @db.VarChar(300)
+  categoryCode  String   @default("") @map("category_code") @db.VarChar(60)
+  weightKg      Decimal  @map("weight_kg") @db.Decimal(8, 3)
+  volumeM3      Decimal  @map("volume_m3") @db.Decimal(8, 4)
+  source        String   @default("AI") @db.VarChar(12)
+  model         String?  @db.VarChar(80)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("product_shipping_estimates")
+}
+
+model AiSetting {
+  id        String   @id @default("default") @db.VarChar(20)
+  enabled   Boolean  @default(true)
+  provider  String   @default("CLAUDE") @db.VarChar(12)
+  providers Json     @default("{}")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("ai_settings")
 }

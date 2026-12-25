@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ShippingAiService } from './shipping-ai.service.js';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service.js';
 
 export type TransportMode = 'SEA' | 'AIR';
@@ -16,7 +17,7 @@ const num = (v: unknown, min: number, max: number): number => {
 
 @Injectable()
 export class ShippingService {
-  constructor(private readonly prisma: PrismaService, private readonly rates: ExchangeRatesService) {}
+  constructor(private readonly prisma: PrismaService, private readonly rates: ExchangeRatesService, private readonly ai: ShippingAiService) {}
 
   list() { return this.prisma.shippingCategoryTariff.findMany({ orderBy: [{ isDefault: 'desc' }, { name: 'asc' }] }).then((r) => r.map((t) => this.ser(t))); }
 
@@ -86,6 +87,29 @@ export class ShippingService {
     return this.prisma.shippingSetting.update({ where: { id: 'default' }, data });
   }
 
+  /** Compare estimated vs real shipping cost per category and mode. */
+  async calibration() {
+    const rows = await this.prisma.order.findMany({
+      where: { shippingRealMga: { not: null }, shippingRawMga: { not: null } },
+      select: { shippingCategoryCode: true, transportMode: true, shippingRawMga: true, shippingRealMga: true, estimatedShippingMga: true },
+    });
+    const g = new Map<string, { category: string; mode: string; count: number; estimated: number; raw: number; real: number }>();
+    for (const r of rows) {
+      const category = r.shippingCategoryCode ?? '—';
+      const mode = String(r.transportMode ?? '—');
+      const k = category + '|' + mode;
+      const e = g.get(k) ?? { category, mode, count: 0, estimated: 0, raw: 0, real: 0 };
+      e.count++; e.estimated += Number(r.estimatedShippingMga ?? 0); e.raw += Number(r.shippingRawMga ?? 0); e.real += Number(r.shippingRealMga ?? 0);
+      g.set(k, e);
+    }
+    return [...g.values()].map((e) => ({
+      ...e,
+      ratioRealOverEstimated: e.estimated > 0 ? +(e.real / e.estimated).toFixed(3) : null,
+      suggestedMarginPct: e.raw > 0 ? +(((e.real / e.raw) - 1) * 100).toFixed(1) : null,
+      reliable: e.count >= 5,
+    })).sort((a, b) => b.count - a.count);
+  }
+
   async estimate(rawItems: unknown) {
     if (!Array.isArray(rawItems) || rawItems.length === 0 || rawItems.length > 50) throw new BadRequestException('invalid_items');
     const tariffs = await this.prisma.shippingCategoryTariff.findMany();
@@ -102,13 +126,19 @@ export class ShippingService {
     let rawSeaCny = D(0), rawAirMga = D(0), seaCny = D(0), airMga = D(0);
     let seaMgaAcc = D(0);
     const d = { sMin: fallback.seaDaysMin, sMax: fallback.seaDaysMax, aMin: fallback.airDaysMin, aMax: fallback.airDaysMax };
-    let fromProduct = 0, usedDefaults = 0;
+    let fromProduct = 0, usedDefaults = 0, aiFilled = 0;
     for (const e of rawItems) {
       const o = (e ?? {}) as Record<string, unknown>;
       const q = Math.min(999, Math.max(1, Math.floor(Number(o.quantity)) || 1));
       const code = typeof o.categoryCode === 'string' ? o.categoryCode : '';
       const t = tariffs.find((x) => x.code === code) ?? fallback;
-      const pw = Number(o.weightKg), pv = Number(o.volumeM3);
+      let pw = Number(o.weightKg), pv = Number(o.volumeM3);
+      const hasMeasured = Number.isFinite(pw) && pw > 0 && pw <= 60 && Number.isFinite(pv) && pv > 0 && pv <= 0.3 && pw / pv >= 5 && pw / pv <= 2000;
+      let aiUsed = false;
+      if (!hasMeasured) {
+        const a = await this.ai.lookup(o.title, code);
+        if (a) { pw = a.weightKg; pv = a.volumeM3; aiUsed = true; }
+      }
       let okW = Number.isFinite(pw) && pw > 0 && pw <= 60, okV = Number.isFinite(pv) && pv > 0 && pv <= 0.3;
       if (okW && okV) { const dens = pw / pv; if (dens < 5 || dens > 2000) { okW = false; okV = false; } }
       let wd: Prisma.Decimal, vd: Prisma.Decimal;
@@ -118,8 +148,8 @@ export class ShippingService {
       else { wd = t.defaultWeightKg; vd = t.defaultVolumeM3; }
       const w = wd.mul(q), v = vd.mul(q);
       const measured = okW && okV;
-      if (measured) fromProduct += 1; else usedDefaults += 1;
-      const m = measured ? mM : mE;
+      if (measured && !aiUsed) fromProduct += 1; else if (aiUsed) aiFilled += 1; else usedDefaults += 1;
+      const m = measured && !aiUsed ? mM : mE;
       // Air is billed on the greater of real and volumetric weight.
       const chargeW = Prisma.Decimal.max(w, v.mul(volKg));
       const itemSea = v.mul(t.seaRateCnyPerM3);
@@ -136,9 +166,9 @@ export class ShippingService {
     const minOrder = st.minShippingMgaPerOrder;
     const airFinal = Prisma.Decimal.max(airMga, minOrder);
     const seaFinalMga = cnyToMga ? Prisma.Decimal.max(seaMgaAcc, minOrder) : null;
-    const confidence = usedDefaults > 0 ? 'ESTIMATED' : 'MEASURED';
+    const confidence = usedDefaults > 0 || aiFilled > 0 ? 'ESTIMATED' : 'MEASURED';
     return {
-      fromProduct, usedDefaults, confidence, needsReview: usedDefaults > 0,
+      fromProduct, usedDefaults, aiFilled, confidence, needsReview: usedDefaults > 0,
       marginPct: { measured: st.marginMeasuredPct.toString(), estimated: st.marginEstimatedPct.toString() },
       weightKg: weight.toDecimalPlaces(3).toString(), volumeM3: volume.toDecimalPlaces(4).toString(), exchangeRate: cnyToMga?.toString() ?? null,
       sea: {

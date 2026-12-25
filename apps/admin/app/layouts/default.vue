@@ -7,6 +7,7 @@ const items = [
   { to: '/admin/shipping', label: 'Transport', icon: '🚢' },
   { to: '/admin/orders', label: 'Commandes', icon: '📦' },
   { to: '/admin/payment-settings', label: 'Paiement', icon: '💳' },
+  { to: '/admin/ai', label: 'IA', icon: '🤖' },
 ];
 watch(() => route.path, () => { open.value = false; });
 </script>
@@ -31,6 +32,9 @@ watch(() => route.path, () => { open.value = false; });
 
 <style>
 body{margin:0}
+html,body{max-width:100%;overflow-x:hidden}
+.adm-shell{overflow-x:hidden}
+input,select,textarea{font-size:16px}
 .adm-shell{min-height:100vh;background:#f4f7f3;font-family:'DM Sans',Arial,sans-serif}
 .adm-side{position:fixed;inset:0 auto 0 0;width:240px;display:flex;flex-direction:column;gap:6px;padding:22px 14px;background:#fff;border-right:1px solid #e3ebe4;z-index:50;box-sizing:border-box}
 .adm-brand{display:flex;align-items:center;height:64px;margin:-22px -14px 6px;padding:0 24px;border-bottom:1px solid #e3ebe4;font:800 20px Manrope,Arial,sans-serif;color:#17372e;text-decoration:none}
