@@ -59,3 +59,9 @@ input,select,textarea{font-size:16px}
   .adm-backdrop{display:block;position:fixed;inset:0;background:#0006;z-index:45}
 }
 </style>
+
+<style>
+.adm-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:50vh;color:#6b7280;font-size:14px}
+.adm-spin{width:34px;height:34px;border:3px solid #e5e7eb;border-top-color:#ff5000;border-radius:50%;animation:adm-spin .8s linear infinite}
+@keyframes adm-spin{to{transform:rotate(360deg)}}
+</style>

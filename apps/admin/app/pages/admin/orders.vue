@@ -7,6 +7,7 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const identifier = ref('');
 const password = ref('');
 const token = ref('');
+const checking = ref(true);
 let refreshPromise: Promise<string> | null = null;
 
 async function renewAccessToken(): Promise<string> {
@@ -64,16 +65,6 @@ const busy = ref(false);
 const message = ref('');
 const isError = ref(false);
 const proofs = ref<Record<string, string>>({});
-const shipForm = reactive<Record<string, { c: string; n: string }>>({});
-const sf = (o: Ord) => (shipForm[o.id] ??= { c: String(Number(o.shippingComplementMga || 0)), n: o.shippingNote || '', r: o.shippingRealMga != null ? String(Number(o.shippingRealMga)) : '' });
-async function saveShipping(o: Ord, reviewed: boolean) {
-  const f = sf(o); busy.value = true; note('');
-  try {
-    await requestWithRefresh(`/api/admin/orders/${o.id}/shipping`, { method: 'PATCH', body: { complementMga: Number(f.c || 0), note: f.n, reviewed, realMga: f.r === '' ? null : Number(f.r) } });
-    delete shipForm[o.id]; note('Transport mis à jour.'); await load();
-  } catch (e: any) { note(e?.data?.message || 'Action impossible.', true); }
-  finally { busy.value = false; }
-}
 const STEPS: [string, string][] = [['PURCHASING', 'Achat produit en Chine'], ['SHIPPED_TO_MG', 'Produit en route vers Mada'], ['AT_MG_WAREHOUSE', 'Arrivée du produit'], ['OUT_FOR_DELIVERY', 'Livraison'], ['DELIVERED', 'Réception']];
 function note(t: string, e = false) { message.value = t; isError.value = e; }
 const nf = (n: any) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(n || 0));
@@ -116,7 +107,11 @@ async function signOut() {
   try { await $fetch('/api/auth/logout', { method: 'POST', headers: { 'x-locale': locale.value } }); } catch {}
   token.value = ''; rows.value = [];
 }
-onMounted(async () => { try { await renewAccessToken(); await load(); } catch { token.value = ''; } });
+onMounted(async () => {
+  try { await renewAccessToken(); } catch { token.value = ''; checking.value = false; return; }
+  try { await load(); } catch (error: any) { if (error?.status === 401 || error?.statusCode === 401 || error?.response?.status === 401) token.value = ''; else message.value = error?.data?.message || 'Chargement impossible.'; }
+  checking.value = false;
+});
 useSeoMeta({ title: 'Administration · Commandes' });
 </script>
 
@@ -124,7 +119,8 @@ useSeoMeta({ title: 'Administration · Commandes' });
   <main class="sh-admin">
     <header class="sh-head"><a :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Commandes</span><AdminUserMenu :token="token" @signout="signOut" /></header>
     <section class="sh-content">
-      <template v-if="!token">
+      <div v-if="checking" class="adm-loader" role="status"><span class="adm-spin"></span><span>Chargement…</span></div>
+      <template v-else-if="!token">
         <form class="sh-card sh-login" @submit.prevent="signIn"><h1>Connexion</h1>
           <label>E-mail ou téléphone<input v-model="identifier" autocomplete="username" required></label>
           <label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required></label>
@@ -137,14 +133,10 @@ useSeoMeta({ title: 'Administration · Commandes' });
         <p v-if="!rows.length" class="sh-intro">Aucune commande.</p>
         <article v-for="o in rows" :key="o.id" class="sh-card">
           <h2>{{ o.orderNumber }} <small>· {{ nf(o.totalMga) }} Ar · {{ o.status }}</small></h2>
-          <p class="sh-intro">{{ who(o.customer) }} · <NuxtLink :to="`/admin/order/${o.id}`">Détails →</NuxtLink></p>
+          <p class="sh-intro"><b>{{ o.customer?.fullName || o.customer?.name || 'Client' }}</b><template v-if="o.customer?.phone"> · <a :href="`tel:${o.customer.phone}`">{{ o.customer.phone }}</a></template><template v-if="o.customer?.email"> · {{ o.customer.email }}</template><template v-if="o.customer?.address || o.customer?.city"> · {{ o.customer.address || o.customer.city }}</template> · <NuxtLink :to="`/admin/order/${o.id}`">Détails →</NuxtLink></p>
           <p v-for="(it, i) in (o.items || []).slice(0, 4)" :key="i" class="sh-intro" style="margin:2px 0">{{ it.title.slice(0, 80) }} × {{ it.quantity }}</p>
           <p v-if="o.paymentReference"><b>Réf. :</b> {{ o.paymentReference }} <span v-if="o.paymentMethod">· {{ o.paymentMethod }}</span></p>
-          <div v-if="o.shippingConfidence" style="margin:8px 0;padding:10px;border:1px solid #e1eae3;border-radius:8px">
-            <p style="margin:0 0 6px"><b>Transport :</b> <span :style="{ color: o.shippingNeedsReview ? '#a34532' : '#1a7545', fontWeight: 800 }">{{ o.shippingConfidence === 'ESTIMATED' ? 'Estimé' : 'Mesuré' }}{{ o.shippingNeedsReview ? ' · à vérifier' : ' · vérifié' }}</span> <span v-if="o.shippingRawMga" class="sh-intro">(brut {{ nf(o.shippingRawMga) }} Ar)</span></p>
-            <div class="sh-grid"><label>Complément (Ar, ± )<input v-model="sf(o).c" type="number" step="any"></label><label>Note<input v-model="sf(o).n" maxlength="500"></label><label>Coût réel payé (Ar)<input v-model="sf(o).r" type="number" step="any" min="0"></label></div>
-            <div class="sh-actions"><button :disabled="busy" @click="saveShipping(o, true)">Valider le transport</button></div>
-          </div>
+          <p v-if="o.shippingNeedsReview" class="sh-intro" style="color:#a34532;font-weight:800">Transport à vérifier (voir détails)</p>
           <img v-if="proofs[o.id]" :src="proofs[o.id]" alt="Preuve" style="max-width:100%;max-height:420px;border-radius:8px;margin:8px 0">
           <div class="sh-actions">
             <button v-if="o.hasProof" class="off" @click="showProof(o)">{{ proofs[o.id] ? 'Masquer la capture' : 'Voir la capture' }}</button>

@@ -145,16 +145,24 @@ export class OrdersService {
     return { buf, type: buf[0] === 0x89 ? 'image/png' : 'image/jpeg' };
   }
 
+  private customerOf(r: any) {
+    const a: any = r.deliveryAddressSnapshot ?? {};
+    const u: any = r.user ?? {};
+    const pr: any = u.profile ?? {};
+    const accName = pr.displayName || [pr.firstName, pr.lastName].filter(Boolean).join(' ') || undefined;
+    return { ...a, fullName: a.fullName || a.name || accName, phone: a.phone || u.phone || undefined, email: a.email || u.email || undefined, accountPhone: u.phone || undefined, accountEmail: u.email || undefined };
+  }
+
   async adminGet(id: string) {
-    const r = await this.prisma.order.findUnique({ where: { id }, include: { items: true, user: true, statusHistory: { orderBy: { createdAt: 'asc' } } } });
+    const r = await this.prisma.order.findUnique({ where: { id }, include: { items: true, user: { include: { profile: true } }, statusHistory: { orderBy: { createdAt: 'asc' } } } });
     if (!r) throw new NotFoundException('Order not found');
-    return { ...this.serialize(r), customer: r.deliveryAddressSnapshot ?? null };
+    return { ...this.serialize(r), customer: this.customerOf(r) };
   }
 
   async adminList(status?: string) {
     const where = status === 'pending' ? { status: OrderStatus.PAYMENT_SUBMITTED } : {};
-    const rows = await this.prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100, include: { items: true, user: true, statusHistory: { orderBy: { createdAt: 'asc' } } } });
-    return rows.map((r) => ({ ...this.serialize(r), customer: r.deliveryAddressSnapshot ?? null }));
+    const rows = await this.prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, take: 100, include: { items: true, user: { include: { profile: true } }, statusHistory: { orderBy: { createdAt: 'asc' } } } });
+    return rows.map((r) => ({ ...this.serialize(r), customer: this.customerOf(r) }));
   }
 
   async adminValidate(adminId: string, id: string) {

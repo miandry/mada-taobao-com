@@ -7,6 +7,7 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const identifier = ref('');
 const password = ref('');
 const token = ref('');
+const checking = ref(true);
 let refreshPromise: Promise<string> | null = null;
 
 async function renewAccessToken(): Promise<string> {
@@ -135,6 +136,8 @@ async function restoreSession() {
     await loadRates();
   } catch {
     token.value = '';
+  } finally {
+    checking.value = false;
   }
 }
 
@@ -150,7 +153,8 @@ useSeoMeta({ title: 'Administration · Taux RMB / Ariary' });
     <header class="fx-admin-header"><a class="fx-admin-brand" :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Tarification</span><AdminUserMenu :token="token" @signout="signOut" /></header>
     <section class="fx-admin-content">
       <a :href="storefrontUrl" class="fx-back-link">← Retour à MadaTaobao</a>
-      <template v-if="!token">
+      <div v-if="checking" class="adm-loader" role="status"><span class="adm-spin"></span><span>Chargement…</span></div>
+      <template v-else-if="!token">
         <div class="fx-card fx-login-card"><div class="fx-kicker">ACCÈS ADMINISTRATEUR</div><h1>Connexion</h1><p>Connectez-vous avec un compte administrateur pour gérer le taux RMB / Ariary.</p>
           <form @submit.prevent="signIn"><label>E-mail ou téléphone<input v-model="identifier" autocomplete="username" required></label><label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required></label><button class="fx-primary" :disabled="busy">{{ busy ? 'Connexion…' : 'Se connecter' }}</button></form>
         </div>

@@ -6,6 +6,7 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const identifier = ref('');
 const password = ref('');
 const token = ref('');
+const checking = ref(true);
 let refreshPromise: Promise<string> | null = null;
 
 async function renewAccessToken(): Promise<string> {
@@ -69,11 +70,22 @@ async function load() {
   message.value = '';
   try {
     order.value = (await requestWithRefresh<any>(`/api/admin/orders/${encodeURIComponent(String(route.params.id))}`)).data;
+    syncShip();
     if (order.value?.hasProof) {
       const blob = await $fetch<Blob>(`/api/admin/orders/${encodeURIComponent(String(route.params.id))}/payment-proof`, { responseType: 'blob', headers: { authorization: `Bearer ${token.value}`, 'x-locale': locale.value } });
       proof.value = URL.createObjectURL(blob);
     }
   } catch (e: any) { message.value = e?.statusCode === 404 || e?.status === 404 ? 'Commande introuvable.' : 'Chargement impossible.'; }
+}
+const sf = reactive({ c: '', n: '', r: '', for: '' });
+function syncShip() { const o = order.value; if (o && sf.for !== o.id) { sf.for = o.id; sf.c = String(Number(o.shippingComplementMga || 0)); sf.n = o.shippingNote || ''; sf.r = o.shippingRealMga != null ? String(Number(o.shippingRealMga)) : ''; } }
+async function saveShipping(reviewed: boolean) {
+  busy.value = true; message.value = '';
+  try {
+    await requestWithRefresh(`/api/admin/orders/${order.value.id}/shipping`, { method: 'PATCH', body: { complementMga: Number(sf.c || 0), note: sf.n, reviewed, realMga: sf.r === '' ? null : Number(sf.r) } });
+    sf.for = ''; await load(); syncShip(); message.value = 'Transport mis à jour.';
+  } catch (e: any) { message.value = e?.data?.message || 'Action impossible.'; }
+  finally { busy.value = false; }
 }
 async function signIn() {
   busy.value = true; message.value = '';
@@ -83,7 +95,11 @@ async function signIn() {
   } catch { message.value = 'Connexion refusée.'; } finally { busy.value = false; }
 }
 async function signOut() { try { await $fetch('/api/auth/logout', { method: 'POST', headers: { 'x-locale': locale.value } }); } finally { token.value = ''; order.value = null; } }
-onMounted(async () => { try { await renewAccessToken(); await load(); } catch { token.value = ''; } });
+onMounted(async () => {
+  try { await renewAccessToken(); } catch { token.value = ''; checking.value = false; return; }
+  try { await load(); } catch (error: any) { if (error?.status === 401 || error?.statusCode === 401 || error?.response?.status === 401) token.value = ''; else message.value = error?.data?.message || 'Chargement impossible.'; }
+  checking.value = false;
+});
 onBeforeUnmount(() => { if (proof.value) URL.revokeObjectURL(proof.value); });
 useSeoMeta({ title: 'Détails commande · Administration' });
 </script>
@@ -92,7 +108,8 @@ useSeoMeta({ title: 'Détails commande · Administration' });
   <main class="sh-admin">
     <header class="sh-head"><a :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Commande</span><AdminUserMenu :token="token" @signout="signOut" /></header>
     <section class="sh-content">
-      <template v-if="!token">
+      <div v-if="checking" class="adm-loader" role="status"><span class="adm-spin"></span><span>Chargement…</span></div>
+      <template v-else-if="!token">
         <form class="sh-card sh-login" @submit.prevent="signIn"><h1>Connexion</h1>
           <label>E-mail ou téléphone<input v-model="identifier" autocomplete="username" required></label>
           <label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required></label>
@@ -109,7 +126,10 @@ useSeoMeta({ title: 'Détails commande · Administration' });
             <dl class="sh-kv">
               <dt>Statut</dt><dd>{{ order.status }}</dd>
               <dt>Date</dt><dd>{{ dt(order.placedAt) }}</dd>
-              <dt>Client</dt><dd>{{ who(order.customer) || '—' }}</dd>
+              <dt>Client</dt><dd>{{ order.customer?.fullName || order.customer?.name || '—' }}</dd>
+              <dt>Téléphone</dt><dd><a v-if="order.customer?.phone" :href="`tel:${order.customer.phone}`">{{ order.customer.phone }}</a><span v-else>—</span></dd>
+              <dt>E-mail</dt><dd>{{ order.customer?.email || '—' }}</dd>
+              <dt>Adresse</dt><dd>{{ [order.customer?.address, order.customer?.city].filter(Boolean).join(', ') || '—' }}</dd>
               <dt>Sous-total</dt><dd>{{ nf(order.subtotalCny) }} ¥</dd>
               <dt>Transport</dt><dd>{{ order.transportMode }} · {{ nf(order.shippingMga) }} Ar</dd>
               <dt>Total</dt><dd><b>{{ nf(order.totalMga) }} Ar</b></dd>
@@ -137,14 +157,11 @@ useSeoMeta({ title: 'Détails commande · Administration' });
             </dl>
             <img v-if="proof" class="sh-proof" :src="proof" alt="Preuve de paiement">
           </article>
-          <article v-if="order.shippingRawMga || order.shippingNote || order.shippingRealMga" class="sh-card">
+          <article v-if="order.shippingConfidence || order.shippingRawMga" class="sh-card">
             <h2>Transport</h2>
-            <dl class="sh-kv">
-              <dt>Estimation</dt><dd>{{ nf(order.shippingRawMga) }} Ar</dd>
-              <dt>Complément</dt><dd>{{ nf(order.shippingComplementMga) }} Ar</dd>
-              <dt>Réel</dt><dd>{{ order.shippingRealMga != null ? nf(order.shippingRealMga) + ' Ar' : '—' }}</dd>
-              <dt>Note</dt><dd>{{ order.shippingNote || '—' }}</dd>
-            </dl>
+            <p style="margin:0 0 8px"><span :style="{ color: order.shippingNeedsReview ? '#a34532' : '#1a7545', fontWeight: 800 }">{{ order.shippingConfidence === 'ESTIMATED' ? 'Estimé' : 'Mesuré' }}{{ order.shippingNeedsReview ? ' · à vérifier' : ' · vérifié' }}</span> <span v-if="order.shippingRawMga" class="sh-intro">(brut {{ nf(order.shippingRawMga) }} Ar)</span></p>
+            <div class="sh-grid"><label>Complément (Ar, ± )<input v-model="sf.c" type="number" step="any"></label><label>Note<input v-model="sf.n" maxlength="500"></label><label>Coût réel payé (Ar)<input v-model="sf.r" type="number" step="any" min="0"></label></div>
+            <div class="sh-actions"><button :disabled="busy" @click="saveShipping(true)">Valider le transport</button></div>
           </article>
           <article v-if="order.history?.length" class="sh-card">
             <h2>Historique</h2>

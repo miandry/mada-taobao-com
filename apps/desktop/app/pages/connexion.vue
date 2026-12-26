@@ -65,7 +65,7 @@ onMounted(() => {
           <h1>{{ fr ? 'Se connecter' : 'Hiditra' }}</h1>
           <p class="signin-lead">{{ fr ? 'Suivez vos commandes et retrouvez vos produits sur tous vos appareils.' : 'Araho ny kaomandinao ary hitady ny vokatrao amin’ny fitaovana rehetra.' }}</p>
           <GoogleSignInButton :locale="locale" :return-to="orderReturn" />
-          <FacebookSignInButton :locale="locale" :return-to="orderReturn" />
+          <FacebookSignInButton v-if="false" :locale="locale" :return-to="orderReturn" />
           <p class="signin-or"><span>{{ fr ? 'ou' : 'na' }}</span></p>
           <form @submit.prevent="submit">
             <label><span>{{ fr ? 'E-mail ou téléphone' : 'Mailaka na telefaonina' }}</span><input v-model="identifier" type="text" autocomplete="username" required maxlength="320"></label>

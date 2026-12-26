@@ -7,6 +7,7 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const identifier = ref('');
 const password = ref('');
 const token = ref('');
+const checking = ref(true);
 let refreshPromise: Promise<string> | null = null;
 
 async function renewAccessToken(): Promise<string> {
@@ -128,7 +129,13 @@ async function signOut() {
   try { await $fetch('/api/auth/logout', { method: 'POST', headers: { 'x-locale': locale.value } }); } catch {}
   token.value = ''; rows.value = [];
 }
-onMounted(async () => { try { await renewAccessToken(); await loadRows(); await loadSettings(); await loadCalib(); } catch { token.value = ''; } });
+onMounted(async () => {
+  try { await renewAccessToken(); } catch { token.value = ''; checking.value = false; return; }
+  try { await loadRows(); } catch (error: any) { if (error?.status === 401 || error?.statusCode === 401 || error?.response?.status === 401) token.value = ''; else note(error?.data?.message || 'Chargement des tarifs impossible.', true); }
+  try { await loadSettings(); } catch { /* réglages optionnels */ }
+  await loadCalib();
+  checking.value = false;
+});
 useSeoMeta({ title: 'Administration · Tarifs transport' });
 </script>
 
@@ -136,7 +143,8 @@ useSeoMeta({ title: 'Administration · Tarifs transport' });
   <main class="sh-admin">
     <header class="sh-head"><a :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Transport</span><AdminUserMenu :token="token" @signout="signOut" /></header>
     <section class="sh-content">
-      <template v-if="!token">
+      <div v-if="checking" class="adm-loader" role="status"><span class="adm-spin"></span><span>Chargement…</span></div>
+      <template v-else-if="!token">
         <form class="sh-card sh-login" @submit.prevent="signIn"><h1>Connexion</h1>
           <label>E-mail ou téléphone<input v-model="identifier" autocomplete="username" required></label>
           <label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required></label>
