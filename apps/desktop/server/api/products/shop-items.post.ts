@@ -13,13 +13,13 @@ function rateLimited(ip: string) {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
-  if (!config.hioBuyApiKey) throw createError({ statusCode: 503, statusMessage: 'Product search is not configured.' });
-  if (rateLimited(getRequestIP(event, { xForwardedFor: true }) ?? 'unknown')) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please wait a moment.' });
+  if (!config.hioBuyApiKey) throw createError({ statusCode: 503, statusMessage: 'SEARCH_NOT_CONFIGURED' });
+  if (rateLimited(getRequestIP(event, { xForwardedFor: true }) ?? 'unknown')) throw createError({ statusCode: 429, statusMessage: 'RATE_LIMITED' });
 
   const body = await readBody<{ channel?: unknown; seller_id?: unknown; keyword?: unknown; page?: unknown; sort?: unknown; language?: unknown }>(event);
-  if (body?.channel !== '1688') throw createError({ statusCode: 400, statusMessage: 'Shop listings are only available for 1688 sellers.' });
+  if (body?.channel !== '1688') throw createError({ statusCode: 400, statusMessage: 'SHOP_CHANNEL_UNSUPPORTED' });
   const sellerId = typeof body.seller_id === 'string' ? body.seller_id.trim() : '';
-  if (!sellerId || sellerId.length > 80 || !/^[A-Za-z0-9_-]+$/.test(sellerId)) throw createError({ statusCode: 400, statusMessage: 'A valid seller ID is required.' });
+  if (!sellerId || sellerId.length > 80 || !/^[A-Za-z0-9_-]+$/.test(sellerId)) throw createError({ statusCode: 400, statusMessage: 'SELLER_ID_INVALID' });
   const page = Math.min(10, Math.max(1, Math.trunc(Number(body.page) || 1)));
   const language = body.language === 'fr' || body.language === 'mg' ? body.language : 'en';
 
@@ -38,6 +38,6 @@ export default defineEventHandler(async (event) => {
     return result;
   } catch (error: any) {
     const status = Number(error?.statusCode ?? error?.response?.status) || 502;
-    throw createError({ statusCode: status === 401 || status === 403 ? status : status === 400 ? 400 : 502, statusMessage: status === 401 || status === 403 ? 'HioBuy rejected the server API key or this marketplace is not enabled.' : 'This shop’s products are temporarily unavailable. Please try again.' });
+    throw createError({ statusCode: status === 401 || status === 403 ? status : status === 400 ? 400 : 502, statusMessage: status === 401 || status === 403 ? 'UPSTREAM_REJECTED' : 'UPSTREAM_UNAVAILABLE' });
   }
 });

@@ -21,6 +21,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', onDocumentClick); 
       </button>
       <div v-if="open" class="account-menu" role="menu">
         <p class="account-menu-state">{{ fr ? 'Connecté' : 'Tafiditra' }}</p>
+        <NuxtLink role="menuitem" to="/profil" @click="open = false">{{ fr ? 'Mon profil' : 'Ny momba ahy' }}</NuxtLink>
         <NuxtLink role="menuitem" to="/panier" @click="open = false">{{ fr ? 'Mon panier' : 'Ny haronako' }}</NuxtLink>
         <NuxtLink role="menuitem" to="/favoris" @click="open = false">{{ fr ? 'Mes favoris' : 'Ny tiako' }}</NuxtLink>
         <NuxtLink role="menuitem" to="/produits" @click="open = false">{{ fr ? 'Produits' : 'Vokatra' }}</NuxtLink>
@@ -29,6 +30,9 @@ onBeforeUnmount(() => { document.removeEventListener('click', onDocumentClick); 
         <button type="button" role="menuitem" @click="signOut">{{ fr ? 'Se déconnecter' : 'Hivoaka' }}</button>
       </div>
     </template>
-    <NuxtLink v-else class="account-link" to="/connexion">{{ fr ? 'Connexion' : 'Hiditra' }}</NuxtLink>
+    <NuxtLink v-else class="account-link" to="/connexion" :aria-label="fr ? 'Connexion' : 'Hiditra'">
+      <svg class="account-link-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M5 19.5c1.2-3.4 3.9-5 7-5s5.8 1.6 7 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+      <span class="account-link-label">{{ fr ? 'Connexion' : 'Hiditra' }}</span>
+    </NuxtLink>
   </div>
 </template>

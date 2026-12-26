@@ -6,5 +6,5 @@ export default defineEventHandler(async (event) => {
   const name = (pr.displayName || [pr.firstName, pr.lastName].filter(Boolean).join(' ') || '').trim();
   let phone = String(r?.data?.phone ?? '').replace(/[\s.-]/g, '');
   if (phone.startsWith('+261')) phone = '0' + phone.slice(4); else if (phone.startsWith('261')) phone = '0' + phone.slice(3);
-  return { isAdmin: roles.includes('ADMIN') || roles.includes('SUPER_ADMIN'), phone, name };
+  return { isAdmin: roles.includes('ADMIN') || roles.includes('SUPER_ADMIN'), phone, name, email: r?.data?.email ?? null, emailVerified: Boolean(r?.data?.emailVerifiedAt), signedIn: Boolean(r?.data?.id) };
 });

@@ -235,7 +235,7 @@ onMounted(async () => {
         <span style="font-size:48px" aria-hidden="true">✅</span>
         <h2>{{ fr ? 'Commande enregistrée' : 'Voarakitra ny kaomandy' }}</h2>
         <p v-if="order">N° <strong>{{ order.orderNumber }}</strong> <button type="button" class="button" @click="copy(order.orderNumber, 'ref')">{{ copied === 'ref' ? (fr ? 'Copié ✓' : 'Voadika ✓') : (fr ? 'Copier' : 'Adikao') }}</button></p>
-        <p v-if="order && !proofSent" class="order-err" style="color:#7a5200">{{ fr ? '⚠ Indiquez cette référence dans la « description / motif » de votre paiement.' : '⚠ Soraty ao amin\'ny « description / motif » ny fandoavana ity référence ity.' }}</p>
+        <p v-if="order && !proofSent" class="order-err" style="color:var(--amber-text)">{{ fr ? '⚠ Indiquez cette référence dans la « description / motif » de votre paiement.' : '⚠ Soraty ao amin\'ny « description / motif » ny fandoavana ity référence ity.' }}</p>
         <p v-if="payRef?.paymentReference">{{ fr ? 'Référence de paiement' : 'Tsiahy fandoavana' }} : <strong>{{ payRef.paymentReference }}</strong></p>
         <template v-if="!proofSent">
           <p>{{ fr ? 'Effectuez le paiement avec le numéro indiqué, puis cliquez sur « J’ai payé » en joignant la référence et la capture.' : 'Alefaso ny fandoavana, avy eo ampidiro ny tsiahy sy ny sary.' }}</p>
@@ -246,7 +246,7 @@ onMounted(async () => {
             <p v-if="error" class="order-err">{{ error }}</p>
             <button type="button" class="button button-primary" :disabled="busy" @click="submitProof">{{ busy ? '…' : (fr ? 'J’ai payé' : 'Efa nandoa aho') }}</button>
           </div>
-          <p style="font-size:13px;color:#666">{{ fr ? 'Commande enregistrée sans paiement : vous pouvez discuter avec nous puis payer plus tard.' : 'Voarakitra ny kaomandy tsy nandoa : afaka mifampiresaka aloha, avy eo mandoa any aoriana.' }}</p>
+          <p style="font-size:13px;color:var(--text-secondary)">{{ fr ? 'Commande enregistrée sans paiement : vous pouvez discuter avec nous puis payer plus tard.' : 'Voarakitra ny kaomandy tsy nandoa : afaka mifampiresaka aloha, avy eo mandoa any aoriana.' }}</p>
           <NuxtLink class="button" to="/commandes">{{ fr ? 'Payer plus tard' : 'Handoa tatỳ aoriana' }}</NuxtLink>
         </template>
         <template v-else>

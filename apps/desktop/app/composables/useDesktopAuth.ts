@@ -37,13 +37,20 @@ export function useDesktopAuth() {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void keepAlive(); });
   }
 
+  // Several components call restore() on the same page; later callers wait for the first refresh instead of returning early.
   async function restore(locale: 'fr' | 'mg' = 'fr') {
-    if (!import.meta.client || checked.value || accessToken.value) return;
+    if (!import.meta.client || accessToken.value) return;
+    const w = window as unknown as { __madaRestore?: Promise<void> };
+    if (checked.value && w.__madaRestore) return w.__madaRestore;
+    if (checked.value) return;
     checked.value = true;
-    try {
-      const result = await $fetch<{ data: { accessToken: string } | null }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale } });
-      if (result.data?.accessToken) accessToken.value = result.data.accessToken;
-    } catch { /* not signed in */ }
+    w.__madaRestore = (async () => {
+      try {
+        const result = await $fetch<{ data: { accessToken: string } | null }>('/api/auth/refresh', { method: 'POST', headers: { 'x-locale': locale } });
+        if (result.data?.accessToken) accessToken.value = result.data.accessToken;
+      } catch { /* not signed in */ }
+    })();
+    return w.__madaRestore;
   }
 
   async function login(identifier: string, password: string, locale: 'fr' | 'mg') {
