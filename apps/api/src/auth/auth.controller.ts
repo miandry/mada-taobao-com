@@ -87,6 +87,10 @@ export class AuthController {
     return success(null, 'loggedOut');
   }
 
+  @Post('email-verification/request') @HttpCode(HttpStatus.ACCEPTED) @ApiBearerAuth() @UseGuards(AccessTokenGuard) @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Send a confirmation link to the signed-in user\'s e-mail', description: '409 AUTH_EMAIL_ALREADY_VERIFIED, 400 AUTH_EMAIL_MISSING, 503 AUTH_DELIVERY_UNAVAILABLE.' })
+  async requestEmailVerification(@CurrentUser() user: AuthenticatedUser) { return success(await this.auth.requestEmailVerification(user.id), 'verificationSent'); }
+
   @Post('verify') @HttpCode(HttpStatus.OK) @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async verify(@Body() dto: TokenDto) { await this.auth.verifyAccount(dto.token); return success(null, 'verificationAccepted'); }
 

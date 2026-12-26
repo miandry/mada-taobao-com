@@ -38,32 +38,43 @@ export class AuthService {
     return createHmac('sha256', secret).update(token).digest('hex');
   }
 
+  // Accounts are usable straight away; the e-mail address is confirmed later from the profile (requestEmailVerification).
   async register(dto: RegisterDto) {
-    this.messages.assertReady();
     if (!dto.email && !dto.phone) throw new BadRequestException({ code: 'AUTH_CONTACT_REQUIRED' });
     const email = dto.email?.trim().toLowerCase();
     const phone = dto.phone?.trim();
     const passwordHash = await hash(dto.password, { type: 2, memoryCost: 19456, timeCost: 2, parallelism: 1 });
-    const verificationToken = randomBytes(32).toString('base64url');
-    let userId = '';
     try {
-      userId = await this.prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({ data: { email, phone, passwordHash, status: UserStatus.PENDING_VERIFICATION,
+      const userId = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({ data: { email, phone, passwordHash, status: UserStatus.ACTIVE,
           profile: { create: { firstName: dto.firstName, lastName: dto.lastName, preferredLocale: dto.locale === 'mg' ? Locale.MG : Locale.FR } },
           roles: { create: { role: RoleType.CUSTOMER } } } });
         await tx.auditLog.create({ data: { actorId: user.id, action: 'AUTH_REGISTERED', entityType: 'User', entityId: user.id } });
-        const target = email ?? phone!;
-        await tx.userVerification.create({ data: { userId: user.id, channel: email ? VerificationChannel.EMAIL : VerificationChannel.PHONE_SMS,
-          purpose: VerificationPurpose.ACCOUNT_ACTIVATION, target, codeHash: hashToken(verificationToken), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) } });
         return user.id;
       });
+      return { userId };
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') throw new ConflictException({ code: 'AUTH_ACCOUNT_EXISTS' });
       throw error;
     }
-    const baseUrl = this.config.get<string>('PUBLIC_APP_URL') ?? '';
-    await this.messages.send(email ? VerificationChannel.EMAIL : VerificationChannel.PHONE_SMS, (email ?? phone)!, dto.locale ?? 'fr', 'account-verification', `${baseUrl}/verify-account#token=${encodeURIComponent(verificationToken)}`);
-    return { userId };
+  }
+
+  // Signed-in user asks for a confirmation link for their own e-mail address.
+  async requestEmailVerification(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { profile: true } });
+    if (!user || user.deletedAt || user.status !== UserStatus.ACTIVE) throw new UnauthorizedException({ code: 'AUTH_UNAUTHORIZED' });
+    if (!user.email) throw new BadRequestException({ code: 'AUTH_EMAIL_MISSING' });
+    if (user.emailVerifiedAt) throw new ConflictException({ code: 'AUTH_EMAIL_ALREADY_VERIFIED' });
+    this.messages.assertReady();
+    const token = randomBytes(32).toString('base64url');
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userVerification.updateMany({ where: { userId: user.id, purpose: VerificationPurpose.ACCOUNT_ACTIVATION, verifiedAt: null }, data: { verifiedAt: new Date() } });
+      await tx.userVerification.create({ data: { userId: user.id, channel: VerificationChannel.EMAIL, purpose: VerificationPurpose.ACCOUNT_ACTIVATION, target: user.email!,
+        codeHash: hashToken(token), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) } });
+    });
+    await this.messages.send(VerificationChannel.EMAIL, user.email, user.profile?.preferredLocale === Locale.MG ? 'mg' : 'fr', 'account-verification',
+      `${this.config.get<string>('PUBLIC_APP_URL') ?? ''}/verify-account#token=${encodeURIComponent(token)}`);
+    return { email: user.email };
   }
 
   async requestVerification(identifier: string) {
@@ -85,7 +96,10 @@ export class AuthService {
     if (!verification) throw new BadRequestException({ code: 'AUTH_VERIFICATION_INVALID' });
     await this.prisma.$transaction(async (tx) => {
       await tx.userVerification.update({ where: { id: verification.id }, data: { verifiedAt: new Date() } });
-      await tx.user.update({ where: { id: verification.userId }, data: { status: UserStatus.ACTIVE,
+      const user = await tx.user.findUnique({ where: { id: verification.userId }, select: { status: true, email: true } });
+      // A link only confirms the address it was sent to, and only wakes accounts that were waiting for it (never a suspended one).
+      if (!user || (verification.channel === VerificationChannel.EMAIL && user.email !== verification.target)) throw new BadRequestException({ code: 'AUTH_VERIFICATION_INVALID' });
+      await tx.user.update({ where: { id: verification.userId }, data: { ...(user.status === UserStatus.PENDING_VERIFICATION ? { status: UserStatus.ACTIVE } : {}),
         ...(verification.channel === VerificationChannel.EMAIL ? { emailVerifiedAt: new Date() } : { phoneVerifiedAt: new Date() }) } });
       await tx.auditLog.create({ data: { actorId: verification.userId, action: 'AUTH_VERIFIED', entityType: 'User', entityId: verification.userId } });
     });

@@ -77,7 +77,7 @@ onMounted(() => {
         <section class="cart-lines" :aria-label="fr ? 'Articles du panier' : 'Entana ao anaty harona'">
           <label class="cart-select-all"><input type="checkbox" :checked="allSelected" @change="toggleAll"> {{ fr ? 'Tout sélectionner' : 'Fidio daholo' }} ({{ selLines.length }}/{{ cart.lines.value.length }})</label>
           <article v-for="line in cart.lines.value" :key="line.key" class="cart-item">
-            <input class="cart-check" type="checkbox" :checked="selected.includes(line.key)" :aria-label="fr ? 'Sélectionner' : 'Fidio'" @change="toggle(line.key)">
+            <label class="cart-check-hit"><input class="cart-check" type="checkbox" :checked="selected.includes(line.key)" :aria-label="fr ? 'Sélectionner' : 'Fidio'" @change="toggle(line.key)"></label>
             <div class="cart-item-image"><span aria-hidden="true">📦</span><img v-if="line.image" :src="line.image" :alt="line.title" loading="lazy" @error="hideBrokenImage"></div>
             <div class="cart-item-info">
               <p class="cart-item-platform">{{ line.platform === '1688' ? '1688' : 'Taobao' }}</p>

@@ -195,9 +195,10 @@ const searchPlaceholder = computed(() => {
 // Example queries that rotate in the empty search field (paused while typing or focused, off with reduced motion).
 const placeholderExamples = computed(() => locale.value === 'fr'
   ? ['Que cherchez-vous ? ex. sac à dos imperméable…', 'ex. écouteurs Bluetooth…', 'ex. robe d’été…', 'ex. lampe LED de bureau…']
-  : ['Inona no tadiavinao? oh. kitapo tsy tantera-drano…', 'oh. écouteurs Bluetooth…', 'oh. akanjo fahavaratra…', 'oh. jiro LED latabatra…']);
+  : ['Inona no tadiavinao? oh. kitapo tsy tantera-drano…', 'oh. finday…' /* MG: à relire */, 'oh. akanjo fahavaratra…', 'oh. jiro LED latabatra…']);
 const placeholderIndex = ref(0);
 const searchFocused = ref(false);
+const searchHovered = ref(false);
 let placeholderTimer: ReturnType<typeof setInterval> | undefined;
 let revealObserver: IntersectionObserver | undefined;
 const headerScrolled = ref(false);
@@ -207,8 +208,8 @@ function startHomeMotion() {
   window.addEventListener('scroll', onHomeScroll, { passive: true });
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduced) placeholderTimer = setInterval(() => {
-    if (!searchFocused.value && !search.value && searchMode.value === 'keyword' && !document.hidden) placeholderIndex.value += 1;
-  }, 2800);
+    if (!searchFocused.value && !searchHovered.value && !search.value && searchMode.value === 'keyword' && !document.hidden) placeholderIndex.value += 1;
+  }, 4000);
   if (reduced || !('IntersectionObserver' in window)) return;
   const targets = [...document.querySelectorAll<HTMLElement>('[data-reveal]')];
   revealObserver = new IntersectionObserver((entries) => {
@@ -224,7 +225,7 @@ function startHomeMotion() {
 onBeforeUnmount(() => { clearInterval(placeholderTimer); revealObserver?.disconnect(); window.removeEventListener('scroll', onHomeScroll); });
 const searchSuggestions = computed(() => locale.value === 'fr'
   ? ['écouteurs sans fil', 'sac à main', 'baskets']
-  : ['écouteurs sans fil', 'kitapo', 'kiraro']);
+  : ['finday', 'kitapo', 'kiraro']); // MG: à relire
 const resultHeading = computed(() => {
   const fr = locale.value === 'fr';
   const done = searched.value;
@@ -248,10 +249,25 @@ function mapSearchItem(item: any): Product & { remoteImage?: string } {
   const platform = item.channel === '1688' || (!item.channel && searched.value?.channel === '1688') ? 'ALIBABA_1688' : 'TAOBAO';
   return {
     id: String(item.id || item.source_product_id || ''), sku: String(item.source_product_id || item.id || ''),
-    title: item.title?.translated || item.title?.original || item.title || item.source_product_id || 'Product',
+    title: item.title?.translated || item.title?.original || item.title || item.source_product_id || (locale.value === 'fr' ? 'Produit' : 'Vokatra'),
     sourcePlatform: platform, priceCny: String(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? item.price?.amount ?? 0),
     availability: 'UNKNOWN', remoteImage: proxyProductImage(image),
   };
+}
+
+// Supplier descriptions are HTML with hidden blocks of JSON and image maps: keep readable text only.
+function plainDescription(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const text = raw
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<([a-z0-9]+)[^>]*display\s*:\s*none[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/\{[^{}]*"[^{}]*\}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length < 3 || /^[{[]/.test(text)) return '';
+  return text.slice(0, 2000);
 }
 
 function mapDetail(item: any, fallback?: Partial<Product>) {
@@ -259,8 +275,8 @@ function mapDetail(item: any, fallback?: Partial<Product>) {
   if (item.image) images.unshift(item.image);
   return {
     ...item,
-    title: item.title?.translated || item.title?.original || item.title || fallback?.title || 'Product',
-    description: (typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
+    title: item.title?.translated || item.title?.original || item.title || fallback?.title || (locale.value === 'fr' ? 'Produit' : 'Vokatra'),
+    description: plainDescription(typeof item.description === 'string' ? item.description : item.description?.translated || item.description?.original || ''),
     priceCny: Number(item.price?.promotion_amount ?? item.price?.display_amount ?? item.price?.original_amount ?? fallback?.priceCny ?? 0),
     images: [...new Set(images.map(proxyProductImage).filter(Boolean))],
     titleOriginal: item.title?.original, sellerName: item.seller?.name, shopUrl: item.seller?.shop_url, videoUrls: productVideoUrls(item.videos),
@@ -337,7 +353,7 @@ async function openRemoteProduct(product: Product & { remoteImage?: string }) {
     const item = result.product ?? result;
     selectedRemoteProduct.value = mapDetail(item, product);
   } catch (error: any) {
-    remoteError.value = error?.data?.statusMessage || 'Impossible de charger les détails complets.';
+    remoteError.value = productErrorMessage(error, locale.value);
   } finally { remoteDetailBusy.value = false; }
 }
 
@@ -451,7 +467,7 @@ useSeoMeta({
             <button type="button" :class="{ active: locale === 'mg' }" :aria-pressed="locale === 'mg'" @click="setLocale('mg')">MG</button>
           </div>
           <HeaderAccount :locale="locale" />
-          <NuxtLink class="cart-link" to="/panier" :aria-label="locale === 'fr' ? `Panier, ${cart.count.value} article(s)` : `Harona, entana ${cart.count.value}`"><span aria-hidden="true">🛒</span><span class="cart-link-label">{{ locale === 'fr' ? 'Panier' : 'Harona' }}</span><b v-if="cart.count.value" class="cart-badge">{{ cart.count.value > 99 ? '99+' : cart.count.value }}</b></NuxtLink>
+          <NuxtLink class="cart-link" to="/panier" :aria-label="locale === 'fr' ? `Panier, ${cart.count.value} article(s)` : `Harona, entana ${cart.count.value}`"><svg class="cart-link-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a1.5 1.5 0 0 1-1.5 1.3H7.7a1.5 1.5 0 0 1-1.5-1.3L5 8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M9 10V7a3 3 0 0 1 6 0v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg><span class="cart-link-label">{{ locale === 'fr' ? 'Panier' : 'Harona' }}</span><b v-if="cart.count.value" class="cart-badge">{{ cart.count.value > 99 ? '99+' : cart.count.value }}</b></NuxtLink>
           <a class="button button-small button-primary" href="#catalog">{{ copy.signIn }} <span aria-hidden="true">↗</span></a>
         </div>
       </div>
@@ -465,12 +481,12 @@ useSeoMeta({
             <p class="hero-description">{{ copy.heroText }}</p>
 
             <form id="search" class="hero-product-search" :class="{ 'is-dragging': dragActive }" @submit.prevent="searchMarketplace" @dragenter.prevent="dragActive = true" @dragover.prevent="dragActive = true" @dragleave.self="dragActive = false" @drop.prevent="dropImage">
-              <div class="segmented hero-marketplaces" role="tablist" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
+              <div class="segmented hero-marketplaces" role="tablist" :aria-label="locale === 'fr' ? 'Site fournisseur' : 'Tsena'">
                 <button type="button" role="tab" :class="{ active: marketplace === '1688' }" :aria-selected="marketplace === '1688'" @click="searchState.setChannel('1688')">1688</button>
                 <button type="button" role="tab" :class="{ active: marketplace === 'taobao' }" :aria-selected="marketplace === 'taobao'" @click="searchState.setChannel('taobao')">Taobao</button>
               </div>
               <div class="search-box-panel">
-                <textarea v-model="search" class="search-textarea" rows="2" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="copy.searchLabel" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchMarketplace" @paste="searchState.handlePaste" @focus="searchFocused = true" @blur="searchFocused = false"></textarea>
+                <textarea v-model="search" class="search-textarea" rows="2" :maxlength="searchMode === 'imageUrl' || searchMode === 'link' ? 2048 : 120" :aria-label="copy.searchLabel" :placeholder="searchPlaceholder" @keydown.enter.exact.prevent="searchMarketplace" @paste="searchState.handlePaste" @focus="searchFocused = true" @blur="searchFocused = false" @mouseenter="searchHovered = true" @mouseleave="searchHovered = false"></textarea>
                 <div v-if="searchMode === 'image'" class="search-image-row">
                   <div v-if="imagePreview" class="search-thumb">
                     <img :src="imagePreview" :alt="imageName || (locale === 'fr' ? 'Image choisie' : 'Sary voafidy')">
@@ -511,7 +527,7 @@ useSeoMeta({
               <div class="route-pin pin-china"><span class="pin-dot"></span><span class="pin-caption">{{ locale === 'fr' ? 'CHINE' : 'SHINA' }}</span></div>
               <div class="route-pin pin-mada"><span class="pin-dot"></span><span class="pin-caption">MADAGASCAR</span></div>
               <div class="parcel-card">
-                <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> EN ROUTE</span></div>
+                <div class="parcel-top"><span class="parcel-symbol">M</span><span class="parcel-status"><i></i> {{ locale === 'fr' ? 'EN ROUTE' : 'AN-DALANA' }}</span></div>
                 <div class="parcel-box"><div class="box-tape"></div><div class="box-glow"></div><span class="box-leaf">✳</span></div>
                 <div class="parcel-bottom"><span class="parcel-label">{{ locale === 'fr' ? 'CHINE' : 'SHINA' }} <b>→</b> MADAGASCAR</span></div>
               </div>
@@ -536,7 +552,7 @@ useSeoMeta({
         <div class="page-width">
           <div v-if="searched" class="section-heading catalog-heading results-heading">
             <div>
-              <p class="section-kicker">{{ locale === 'fr' ? 'Recherche marketplace' : 'Fikarohana ao amin’ny tsena' }}</p>
+              <p class="section-kicker">{{ locale === 'fr' ? 'Recherche fournisseurs' : 'Fikarohana mpamatsy' }}</p>
               <h2>{{ resultHeading }}</h2>
               <div v-if="!remoteBusy && (resultSubheading || (searched.mode === 'image' && imagePreview))" class="results-source">
                 <img v-if="searched.mode === 'image' && imagePreview" :src="imagePreview" :alt="locale === 'fr' ? 'Image recherchée' : 'Sary nokarohina'">
@@ -555,14 +571,14 @@ useSeoMeta({
               <p class="section-intro">{{ copy.sourceIntro }}</p>
             </div>
             <div class="catalog-tools">
-              <div class="segmented marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Marketplace' : 'Tsena'">
+              <div class="segmented marketplace-switch" role="group" :aria-label="locale === 'fr' ? 'Site fournisseur' : 'Tsena'">
                 <button type="button" :class="{ active: marketplace === '1688' }" :aria-pressed="marketplace === '1688'" @click="searchState.setChannel('1688')">1688</button>
                 <button type="button" :class="{ active: marketplace === 'taobao' }" :aria-pressed="marketplace === 'taobao'" @click="searchState.setChannel('taobao')">Taobao</button>
               </div>
               <a class="button button-small button-outline" href="#search"><span aria-hidden="true">⌕</span>{{ locale === 'fr' ? 'Rechercher' : 'Hitady' }}</a>
             </div>
           </div>
-          <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" @change="chooseImage">
+          <input ref="imageInput" class="visually-hidden" type="file" accept="image/*" tabindex="-1" aria-hidden="true" :aria-label="locale === 'fr' ? 'Choisir une image' : 'Hisafidy sary'" @change="chooseImage">
 
           <div v-if="searched && searched.mode !== 'link'" class="results-toolbar">
             <form class="price-filter" @submit.prevent="searchState.applyFilters()">
@@ -580,14 +596,14 @@ useSeoMeta({
           </div>
 
           <p v-if="remoteError" class="catalog-alert" role="status"><span aria-hidden="true">!</span>{{ remoteError }}</p>
-          <div v-if="remoteBusy || (pending && remoteProducts === null)" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ remoteBusy ? (locale === 'fr' ? 'Recherche sur la marketplace…' : 'Mitady ao amin’ny tsena…') : copy.loading }}</p></div>
+          <div v-if="remoteBusy || (pending && remoteProducts === null)" class="catalog-state" role="status"><span class="loading-orbit"></span><p>{{ remoteBusy ? (locale === 'fr' ? 'Recherche chez les fournisseurs…' : 'Mitady ao amin’ny tsena…') : copy.loading }}</p></div>
           <div v-else-if="(error || catalog?.unavailable) && remoteProducts === null" class="catalog-state catalog-error" role="status"><span class="state-symbol">!</span><p>{{ copy.unavailable }}</p></div>
           <div v-else-if="products.length && !selectedRemoteProduct" class="product-grid">
             <article v-for="(product, index) in products" :key="product.id" class="product-card" :class="{ 'product-card-clickable': remoteProducts !== null }" :tabindex="remoteProducts !== null ? 0 : undefined" :role="remoteProducts !== null ? 'button' : undefined" @click="remoteProducts !== null && openRemoteProduct(product)" @keydown.enter="remoteProducts !== null && openRemoteProduct(product)">
               <div class="product-image" :class="`tone-${index % 4}`">
                 <span class="product-placeholder" aria-hidden="true">{{ ['✳', '◈', '⌂', '✦'][index % 4] }}</span><img v-if="product.remoteImage || product.image?.storageUrl" :src="product.remoteImage || product.image?.storageUrl" :alt="product.image?.altText || product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage">
                 <span class="product-platform">{{ sourceLabel(product.sourcePlatform) }}</span>
-                <button v-if="remoteProducts !== null" type="button" class="heart-btn" :class="{ on: fav.isFav(product as any) }" @click.stop="fav.toggle(product as any)">{{ fav.isFav(product as any) ? '♥' : '♡' }}</button>
+                <button v-if="remoteProducts !== null" type="button" class="heart-btn" :class="{ on: fav.isFav(product as any) }" :aria-pressed="fav.isFav(product as any)" :aria-label="fav.isFav(product as any) ? (locale === 'fr' ? 'Retirer des favoris' : 'Esorina amin’ny tiana') : (locale === 'fr' ? 'Ajouter aux favoris' : 'Ampidirina amin’ny tiana')" @click.stop="fav.toggle(product as any)"><span aria-hidden="true">{{ fav.isFav(product as any) ? '♥' : '♡' }}</span></button>
               </div>
               <div class="product-info">
                 <h3>{{ product.title }}</h3>
@@ -608,13 +624,13 @@ useSeoMeta({
               <div v-if="selectedRemoteProduct.images?.length > 1 || selectedRemoteProduct.videoUrls?.length" class="remote-detail-thumbs"><button v-for="(video, index) in selectedRemoteProduct.videoUrls || []" :key="video" type="button" class="video-thumb" :class="{ active: remoteVideoIndex === index }" :aria-label="locale === 'fr' ? 'Voir la vidéo' : 'Hijery ny horonantsary'" @click="showRemoteVideo(index)"><img v-if="selectedRemoteProduct.images?.[0]" :src="selectedRemoteProduct.images[0]" alt="" @error="hideBrokenImage"><span aria-hidden="true">▶</span></button><button v-for="(image, index) in selectedRemoteProduct.images" :key="image" type="button" :class="{ active: remoteVideoIndex === null && remoteImageIndex === index }" @click="showRemoteImage(index)"><img :src="image" :alt="`${selectedRemoteProduct.title} ${index + 1}`" @error="hideBrokenImage"></button></div>
             </div>
             <div class="remote-detail-copy">
-              <p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || 'Marketplace' }}</p>
+              <p class="section-kicker">{{ sourceLabel(selectedRemoteProduct.channel === '1688' ? 'ALIBABA_1688' : 'TAOBAO') }} · {{ selectedRemoteProduct.sellerName || (locale === 'fr' ? 'Fournisseur' : 'Mpamatsy') }}</p>
               <h3>{{ selectedRemoteProduct.title }}</h3>
               <p v-if="selectedRemoteProduct.titleOriginal" class="original-title">{{ selectedRemoteProduct.titleOriginal }}</p>
               <div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div>
               <div class="buy-box">
                 <div v-if="remoteVariants.length" class="buy-variants"><p class="buy-label">{{ locale === 'fr' ? 'Variante' : 'Karazany' }} <span>{{ remoteVariants.length }}</span></p><div class="buy-variant-list" role="radiogroup" :aria-label="locale === 'fr' ? 'Choisir une variante' : 'Hifidy karazany'"><button v-for="(variant, index) in remoteVariants" :key="variant.sku_id" type="button" role="radio" :aria-checked="remoteVariantIndex === index" :class="{ active: remoteVariantIndex === index }" :disabled="variant.stock === 0" @click="remoteVariantIndex = index"><img v-if="variant.image" :src="proxyProductImage(variant.image)" alt="" @error="hideBrokenImage"><span>{{ variantLabel(variant) }}</span><small><template v-if="variant.price?.display_amount != null">¥{{ formatter.format(variant.price.display_amount) }} · </template>{{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock ?? '—' }}</small></button></div></div>
-                <button type="button" class="button button-outline fav-detail" @click="fav.toggle(selectedRemoteProduct)">{{ fav.isFav(selectedRemoteProduct) ? '♥ Favori' : '♡ Favoris' }}</button>
+                <button type="button" class="button button-outline fav-detail" :aria-pressed="fav.isFav(selectedRemoteProduct)" @click="fav.toggle(selectedRemoteProduct)"><span aria-hidden="true">{{ fav.isFav(selectedRemoteProduct) ? '♥' : '♡' }}</span> {{ fav.isFav(selectedRemoteProduct) ? (locale === 'fr' ? 'Dans vos favoris' : 'Ao amin’ny tiana') : (locale === 'fr' ? 'Ajouter aux favoris' : 'Ampidirina amin’ny tiana') }}</button>
                 <div class="buy-row">
                   <div class="buy-quantity"><p class="buy-label">{{ locale === 'fr' ? 'Quantité' : 'Isa' }}<small v-if="remoteMinQuantity > 1"> · {{ locale === 'fr' ? 'minimum' : 'farafahakeliny' }} {{ remoteMinQuantity }}</small></p><div class="stepper"><button type="button" :disabled="remoteQuantity <= remoteMinQuantity" :aria-label="locale === 'fr' ? 'Diminuer' : 'Ahena'" @click="remoteQuantity = Math.max(remoteMinQuantity, remoteQuantity - 1)">−</button><input v-model.number="remoteQuantity" type="number" inputmode="numeric" :min="remoteMinQuantity" max="999" :aria-label="locale === 'fr' ? 'Quantité' : 'Isa'" @change="remoteQuantity = Math.min(999, Math.max(remoteMinQuantity, Math.trunc(Number(remoteQuantity)) || remoteMinQuantity))"><button type="button" :disabled="remoteQuantity >= 999" :aria-label="locale === 'fr' ? 'Augmenter' : 'Ampitomboina'" @click="remoteQuantity = Math.min(999, remoteQuantity + 1)">+</button></div></div>
                   <button type="button" class="button button-primary add-cart-button" :disabled="remoteDetailBusy || remoteVariant?.stock === 0" @click="addRemoteToCart"><span aria-hidden="true">🛒</span>{{ locale === 'fr' ? 'Ajouter au panier' : 'Ampidiro ao anaty harona' }}</button>

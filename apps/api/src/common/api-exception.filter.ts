@@ -10,6 +10,7 @@ const codeKeys: Record<string, MessageKey> = {
   AUTH_INVALID_CREDENTIALS: 'invalidCredentials', AUTH_ACCOUNT_UNVERIFIED: 'accountInactive',
   AUTH_UNAUTHORIZED: 'unauthorized', AUTH_FORBIDDEN: 'forbidden', AUTH_INVALID_TOKEN: 'tokenInvalid',
   AUTH_GOOGLE_NOT_CONFIGURED: 'googleNotConfigured', AUTH_FACEBOOK_NOT_CONFIGURED: 'facebookNotConfigured', AUTH_FACEBOOK_SIGNED_REQUEST_INVALID: 'badRequest', AUTH_GOOGLE_STATE_INVALID: 'googleStateInvalid',
+  AUTH_ACCOUNT_EXISTS: 'accountExists', AUTH_EMAIL_ALREADY_VERIFIED: 'emailAlreadyVerified', AUTH_EMAIL_MISSING: 'emailMissing', AUTH_DELIVERY_UNAVAILABLE: 'deliveryUnavailable', AUTH_VERIFICATION_INVALID: 'verificationInvalid',
   PRODUCT_NOT_FOUND: 'productNotFound', SUPPLIER_NOT_FOUND: 'supplierNotFound',
   PRODUCT_IMPORT_NOT_FOUND: 'productImportNotFound', PRODUCT_SOURCE_INVALID: 'invalidProductSource',
   PRODUCT_PROVIDER_UNAVAILABLE: 'productProviderUnavailable',

@@ -206,7 +206,7 @@ export function useProductSearch(locale: Ref<SearchLocale>) {
       items.value = [];
       total.value = 0;
       searched.value = { mode: mode.value, channel: channel.value, q: value };
-      error.value = cause?.data?.statusMessage || cause?.statusMessage || t.value.unavailable;
+      error.value = cause?.data?.statusMessage || cause?.statusMessage ? productErrorMessage(cause, locale.value) : t.value.unavailable;
       return false;
     } finally {
       busy.value = false;

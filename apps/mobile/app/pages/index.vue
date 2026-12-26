@@ -690,10 +690,20 @@ async function submitAuth() {
       await $fetch('/api/auth/register', {
         method: 'POST', body: { email: registerEmail.value, password: loginPassword.value, firstName: registerFirstName.value, lastName: registerLastName.value, locale: locale.value },
       });
-      authMessage.value = copy.value.registerOk;
+      // Accounts are active at once: sign in straight away; the e-mail is confirmed later from the profile.
+      const result = await $fetch<{ data: { accessToken: string } }>('/api/auth/login', {
+        method: 'POST', body: { identifier: registerEmail.value, password: loginPassword.value }, headers: { 'x-locale': locale.value },
+      });
+      accessToken.value = result.data.accessToken;
+      loginPassword.value = '';
+      authMessage.value = locale.value === 'mg' ? 'Voaforona ny kaontinao ary tafiditra ianao.' : 'Compte créé, vous êtes connecté.'; // MG: à relire
+      if (resumeOrder.value) { resumeOrder.value = false; sessionStorage.removeItem('mada-order-resume'); if (selectedCount.value) screen.value = 'info'; }
     }
-  } catch {
-    authMessage.value = copy.value.loginFailed;
+  } catch (cause: any) {
+    const status = Number(cause?.statusCode ?? cause?.status);
+    authMessage.value = loginMode.value === 'register' && status === 409
+      ? (locale.value === 'mg' ? 'Efa misy kaonty amin’io mailaka io. Midira.' : 'Un compte existe déjà avec cet e-mail. Connectez-vous.') // MG: à relire
+      : copy.value.loginFailed;
   } finally {
     authBusy.value = false;
   }
