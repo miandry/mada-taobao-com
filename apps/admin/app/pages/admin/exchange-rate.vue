@@ -7,6 +7,57 @@ const storefrontUrl = useRuntimeConfig().public.storefrontUrl as string;
 const identifier = ref('');
 const password = ref('');
 const token = ref('');
+const checking = ref(true);
+let refreshPromise: Promise<string> | null = null;
+
+async function renewAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    refreshPromise = $fetch<ApiResult<{ accessToken: string }>>('/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'x-locale': locale.value },
+    })
+      .then((result) => {
+        token.value = result.data.accessToken;
+        return result.data.accessToken;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+}
+
+async function requestWithRefresh<T>(
+  url: string,
+  options: { method?: 'GET' | 'PATCH'; body?: unknown } = {},
+): Promise<ApiResult<T>> {
+  const send = (accessToken: string) =>
+    $fetch<ApiResult<T>>(url, {
+      ...options,
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        'x-locale': locale.value,
+      },
+    });
+
+  try {
+    return await send(token.value);
+  } catch (error: any) {
+    if (error?.statusCode !== 401 && error?.status !== 401) {
+      throw error;
+    }
+
+    try {
+      const newToken = await renewAccessToken();
+      return await send(newToken);
+    } catch (refreshError) {
+      token.value = '';
+      throw refreshError;
+    }
+  }
+}
+
 const rate = ref('');
 const history = ref<RateRecord[]>([]);
 const busy = ref(false);
@@ -33,7 +84,7 @@ async function signIn() {
 }
 
 async function loadRates() {
-  const result = await $fetch<ApiResult<RateRecord[]>>('/api/admin/exchange-rate', { headers: { authorization: `Bearer ${token.value}`, 'x-locale': locale.value } });
+  const result = await requestWithRefresh<RateRecord[]>('/api/admin/exchange-rate');
   history.value = result.data ?? [];
   rate.value = history.value[0]?.rate ?? '';
 }
@@ -46,7 +97,10 @@ async function saveRate() {
   }
   busy.value = true; message.value = ''; isError.value = false;
   try {
-    const result = await $fetch<ApiResult<RateRecord>>('/api/admin/exchange-rate', { method: 'PATCH', body: { rate: value }, headers: { authorization: `Bearer ${token.value}`, 'x-locale': locale.value } });
+    const result = await requestWithRefresh<RateRecord>(
+      '/api/admin/exchange-rate',
+      { method: 'PATCH', body: { rate: value } },
+    );
     history.value = [result.data, ...history.value];
     rate.value = result.data.rate;
     message.value = locale.value === 'mg' ? 'Voatahiry ny tahan’ny RMB ho Ariary.' : 'Taux RMB → Ariary enregistré.';
@@ -55,18 +109,52 @@ async function saveRate() {
   } finally { busy.value = false; }
 }
 
-function signOut() { token.value = ''; history.value = []; rate.value = ''; message.value = ''; }
+async function signOut() {
+  try {
+    await $fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'x-locale': locale.value },
+    });
+  } catch {
+    message.value = locale.value === 'mg'
+      ? 'Nisy olana tamin’ny fanakatonana ny session.'
+      : 'La déconnexion serveur a rencontré une erreur.';
+    isError.value = true;
+  } finally {
+    token.value = '';
+    history.value = [];
+    rate.value = '';
+    password.value = '';
+  }
+}
+
 function formatDate(value: string) { return new Intl.DateTimeFormat(locale.value === 'mg' ? 'mg-MG' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
+
+async function restoreSession() {
+  try {
+    await renewAccessToken();
+    await loadRates();
+  } catch {
+    token.value = '';
+  } finally {
+    checking.value = false;
+  }
+}
+
+onMounted(() => {
+  void restoreSession();
+});
 
 useSeoMeta({ title: 'Administration · Taux RMB / Ariary' });
 </script>
 
 <template>
   <main class="fx-admin">
-    <header class="fx-admin-header"><a class="fx-admin-brand" :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Tarification</span><button v-if="token" type="button" @click="signOut">Se déconnecter</button></header>
+    <header class="fx-admin-header"><a class="fx-admin-brand" :href="storefrontUrl">Mada<span>Taobao</span></a><span>Administration · Tarification</span><AdminUserMenu :token="token" @signout="signOut" /></header>
     <section class="fx-admin-content">
       <a :href="storefrontUrl" class="fx-back-link">← Retour à MadaTaobao</a>
-      <template v-if="!token">
+      <div v-if="checking" class="adm-loader" role="status"><span class="adm-spin"></span><span>Chargement…</span></div>
+      <template v-else-if="!token">
         <div class="fx-card fx-login-card"><div class="fx-kicker">ACCÈS ADMINISTRATEUR</div><h1>Connexion</h1><p>Connectez-vous avec un compte administrateur pour gérer le taux RMB / Ariary.</p>
           <form @submit.prevent="signIn"><label>E-mail ou téléphone<input v-model="identifier" autocomplete="username" required></label><label>Mot de passe<input v-model="password" type="password" autocomplete="current-password" required></label><button class="fx-primary" :disabled="busy">{{ busy ? 'Connexion…' : 'Se connecter' }}</button></form>
         </div>

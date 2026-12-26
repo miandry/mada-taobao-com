@@ -14,7 +14,11 @@ import { ApiExceptionFilter } from './common/api-exception.filter.js';
 import { ProductsModule } from './products/products.module.js';
 import { SuppliersModule } from './suppliers/suppliers.module.js';
 import { ProductImportModule } from './product-import/product-import.module.js';
+import { FavoritesModule } from './favorites/favorites.module.js';
+import { OrdersModule } from './orders/orders.module.js';
+import { ShippingModule } from './shipping/shipping.module.js';
 import { ExchangeRatesModule } from './exchange-rates/exchange-rates.module.js';
+import { PaymentSettingsModule } from './payment-settings/payment-settings.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -38,7 +42,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ProductsModule,
     SuppliersModule,
     ProductImportModule,
+    FavoritesModule,
+    OrdersModule,
+    ShippingModule,
     ExchangeRatesModule,
+    PaymentSettingsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService, RequestContextMiddleware, { provide: APP_FILTER, useClass: ApiExceptionFilter }, { provide: APP_GUARD, useClass: ThrottlerGuard }],

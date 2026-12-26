@@ -61,6 +61,37 @@ function addRemoteToCart() {
 watch(() => selectedRemoteProduct.value?.id, () => { remoteQuantity.value = remoteMinQuantity.value; });
 watch(remoteVariants, (variants) => { remoteVariantIndex.value = Math.max(0, variants.findIndex((variant: any) => variant.stock !== 0)); });
 watch(remoteMinQuantity, (min) => { if (remoteQuantity.value < min) remoteQuantity.value = min; });
+
+type ShipEst = { weightKg: number; volumeM3: number; confidence?: 'MEASURED' | 'ESTIMATED'; sea: { costMga: number; daysMin: number; daysMax: number }; air: { costMga: number; daysMin: number; daysMax: number } };
+const transportMode = ref<'SEA' | 'AIR'>('SEA');
+const shipEstimate = ref<ShipEst | null>(null);
+const shipBusy = ref(false);
+function variantShipping(variant: any): { weightKg?: number; volumeM3?: number } {
+  const s = variant?.shipping || selectedRemoteProduct.value?.shipping;
+  if (!s) return {};
+  const w = Number(s.weight_kg) > 0 ? Number(s.weight_kg) : Number(s.ai_weight_kg) > 0 ? Number(s.ai_weight_kg) : 0;
+  const l = Number(s.length_cm), wd = Number(s.width_cm), h = Number(s.height_cm);
+  const v = l > 0 && wd > 0 && h > 0 ? (l * wd * h) / 1_000_000 : 0;
+  return { weightKg: w > 0 ? w : undefined, volumeM3: v > 0 ? Number(v.toFixed(5)) : undefined };
+}
+let shipTimer: ReturnType<typeof setTimeout> | undefined;
+async function loadShipEstimate() {
+  const product = selectedRemoteProduct.value;
+  if (!product?.id) { shipEstimate.value = null; return; }
+  shipBusy.value = true;
+  try {
+    const sh = variantShipping(remoteVariant.value);
+    const r = await $fetch<{ data: ShipEst }>('/api/shipping/estimate', { method: 'POST', body: { items: [{ quantity: remoteQuantity.value, weightKg: sh.weightKg, volumeM3: sh.volumeM3, title: product.title }] } });
+    shipEstimate.value = r.data;
+  } catch { shipEstimate.value = null; } finally { shipBusy.value = false; }
+}
+watch([() => selectedRemoteProduct.value?.id, remoteVariantIndex, remoteQuantity], () => {
+  clearTimeout(shipTimer);
+  shipTimer = setTimeout(loadShipEstimate, 350);
+});
+const mgaText = (n: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(n);
+const shipCostMga = computed(() => shipEstimate.value ? Number(transportMode.value === 'SEA' ? shipEstimate.value.sea.costMga : shipEstimate.value.air.costMga) : 0);
+const productsMgaNum = computed(() => rmbToMga.value ? Math.round((toCents(remoteUnitPrice.value) ?? 0) * remoteQuantity.value * rmbToMga.value / 100) : 0);
 const remoteImageIndex = ref(0);
 const remoteVideoIndex = ref<number | null>(null);
 const remoteVideoFailed = ref(false);
@@ -375,8 +406,16 @@ function variantLabel(variant: any) {
   return (variant.attributes || []).map((attribute: any) => attribute.value || attribute.original_value).filter(Boolean).join(' · ') || variant.sku_id;
 }
 
+const fav = useFavorites();
+const route = useRoute();
 onMounted(async () => {
   cart.load();
+  useDesktopAuth().restore(locale.value).then(() => fav.load()).catch(() => {});
+  const openQ = String(route.query.open || '');
+  if (openQ.includes(':')) {
+    const [ch, id] = openQ.split(':');
+    void openRemoteProduct({ id, sku: id, title: '', priceCny: '0', sourcePlatform: ch === '1688' ? 'ALIBABA_1688' : 'TAOBAO' } as any);
+  }
   startHomeMotion();
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
@@ -403,6 +442,8 @@ useSeoMeta({
           <a href="#catalog">{{ copy.navCatalog }}</a>
           <a href="#how-it-works">{{ copy.navHow }}</a>
           <a href="#why-us">{{ copy.navWhy }}</a>
+          <NuxtLink to="/produits">{{ locale === 'fr' ? 'Produits' : 'Entana' }}</NuxtLink>
+          <NuxtLink to="/favoris">{{ locale === 'fr' ? 'Favoris' : 'Tiana' }}</NuxtLink>
         </nav>
         <div class="header-actions">
           <div class="language-switch" role="group" :aria-label="locale === 'fr' ? 'Choisir la langue' : 'Hisafidy fiteny'">
@@ -546,6 +587,7 @@ useSeoMeta({
               <div class="product-image" :class="`tone-${index % 4}`">
                 <span class="product-placeholder" aria-hidden="true">{{ ['✳', '◈', '⌂', '✦'][index % 4] }}</span><img v-if="product.remoteImage || product.image?.storageUrl" :src="product.remoteImage || product.image?.storageUrl" :alt="product.image?.altText || product.title" loading="lazy" @load="markImageLoaded" @error="hideBrokenImage">
                 <span class="product-platform">{{ sourceLabel(product.sourcePlatform) }}</span>
+                <button v-if="remoteProducts !== null" type="button" class="heart-btn" :class="{ on: fav.isFav(product as any) }" @click.stop="fav.toggle(product as any)">{{ fav.isFav(product as any) ? '♥' : '♡' }}</button>
               </div>
               <div class="product-info">
                 <h3>{{ product.title }}</h3>
@@ -572,11 +614,22 @@ useSeoMeta({
               <div class="remote-detail-price">¥{{ formatter.format(selectedRemoteProduct.priceCny || 0) }} <small>CNY</small><strong v-if="rmbToMga" class="product-price-mga">≈ {{ formatMgaPrice(selectedRemoteProduct.priceCny) }} Ar</strong></div>
               <div class="buy-box">
                 <div v-if="remoteVariants.length" class="buy-variants"><p class="buy-label">{{ locale === 'fr' ? 'Variante' : 'Karazany' }} <span>{{ remoteVariants.length }}</span></p><div class="buy-variant-list" role="radiogroup" :aria-label="locale === 'fr' ? 'Choisir une variante' : 'Hifidy karazany'"><button v-for="(variant, index) in remoteVariants" :key="variant.sku_id" type="button" role="radio" :aria-checked="remoteVariantIndex === index" :class="{ active: remoteVariantIndex === index }" :disabled="variant.stock === 0" @click="remoteVariantIndex = index"><img v-if="variant.image" :src="proxyProductImage(variant.image)" alt="" @error="hideBrokenImage"><span>{{ variantLabel(variant) }}</span><small><template v-if="variant.price?.display_amount != null">¥{{ formatter.format(variant.price.display_amount) }} · </template>{{ locale === 'fr' ? 'stock' : 'tahiry' }} {{ variant.stock ?? '—' }}</small></button></div></div>
+                <button type="button" class="button button-outline fav-detail" @click="fav.toggle(selectedRemoteProduct)">{{ fav.isFav(selectedRemoteProduct) ? '♥ Favori' : '♡ Favoris' }}</button>
                 <div class="buy-row">
                   <div class="buy-quantity"><p class="buy-label">{{ locale === 'fr' ? 'Quantité' : 'Isa' }}<small v-if="remoteMinQuantity > 1"> · {{ locale === 'fr' ? 'minimum' : 'farafahakeliny' }} {{ remoteMinQuantity }}</small></p><div class="stepper"><button type="button" :disabled="remoteQuantity <= remoteMinQuantity" :aria-label="locale === 'fr' ? 'Diminuer' : 'Ahena'" @click="remoteQuantity = Math.max(remoteMinQuantity, remoteQuantity - 1)">−</button><input v-model.number="remoteQuantity" type="number" inputmode="numeric" :min="remoteMinQuantity" max="999" :aria-label="locale === 'fr' ? 'Quantité' : 'Isa'" @change="remoteQuantity = Math.min(999, Math.max(remoteMinQuantity, Math.trunc(Number(remoteQuantity)) || remoteMinQuantity))"><button type="button" :disabled="remoteQuantity >= 999" :aria-label="locale === 'fr' ? 'Augmenter' : 'Ampitomboina'" @click="remoteQuantity = Math.min(999, remoteQuantity + 1)">+</button></div></div>
                   <button type="button" class="button button-primary add-cart-button" :disabled="remoteDetailBusy || remoteVariant?.stock === 0" @click="addRemoteToCart"><span aria-hidden="true">🛒</span>{{ locale === 'fr' ? 'Ajouter au panier' : 'Ampidiro ao anaty harona' }}</button>
                 </div>
                 <p class="buy-total">{{ locale === 'fr' ? 'Total indicatif' : 'Totaliny tombana' }} : <strong>¥{{ formatter.format(Number(centsToString((toCents(remoteUnitPrice) ?? 0) * remoteQuantity))) }}</strong><span v-if="rmbToMga"> · ≈ {{ formatMgaPrice(centsToString((toCents(remoteUnitPrice) ?? 0) * remoteQuantity)) }} Ar</span></p>
+                <div v-if="shipEstimate || shipBusy" class="ship-est">
+                  <strong>{{ locale === 'fr' ? 'Transport Chine → Madagascar' : 'Fitaterana Sina → Madagasikara' }}</strong>
+                  <template v-if="shipEstimate">
+                    <label class="ship-opt" :class="{ on: transportMode === 'SEA' }"><input v-model="transportMode" type="radio" value="SEA"> <span>🚢 {{ locale === 'fr' ? 'Bateau' : 'Sambo' }}</span> <em>≈ {{ mgaText(Number(shipEstimate.sea.costMga)) }} Ar · {{ (shipEstimate.sea.daysMin / 30).toFixed(0) }}–{{ (shipEstimate.sea.daysMax / 30).toFixed(1) }} {{ locale === 'fr' ? 'mois' : 'volana' }}</em></label>
+                    <label class="ship-opt" :class="{ on: transportMode === 'AIR' }"><input v-model="transportMode" type="radio" value="AIR"> <span>✈️ {{ locale === 'fr' ? 'Avion' : 'Fiaramanidina' }}</span> <em>≈ {{ mgaText(Number(shipEstimate.air.costMga)) }} Ar · {{ shipEstimate.air.daysMin }}–{{ shipEstimate.air.daysMax }} {{ locale === 'fr' ? 'jours' : 'andro' }}</em></label>
+                    <p class="ship-total">{{ locale === 'fr' ? 'Total avec transport' : 'Total miaraka amin’ny fitaterana' }} : <strong>≈ {{ mgaText(productsMgaNum + shipCostMga) }} Ar</strong></p>
+                    <p v-if="shipEstimate.confidence === 'ESTIMATED'" class="ship-warn">⚠️ {{ locale === 'fr' ? 'Transport estimé (marge incluse) : un complément pourra être demandé après pesée réelle.' : 'Tombanana ny fitaterana: mety hangatahana fanampiana aorian’ny fandanjana.' }}</p>
+                  </template>
+                  <p v-else>…</p>
+                </div>
               </div>
               <p v-if="remoteDetailBusy" role="status">{{ locale === 'fr' ? 'Chargement des détails complets…' : 'Eo am-pamakiana ny antsipiriany…' }}</p>
               <p v-if="selectedRemoteProduct.description">{{ selectedRemoteProduct.description }}</p>

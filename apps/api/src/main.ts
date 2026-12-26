@@ -1,12 +1,14 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule, ObserveInstrument } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
   });
+  app.useBodyParser('json', { limit: '2mb' });
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, stopAtFirstError: true }));
   const express = app.getHttpAdapter().getInstance();
@@ -22,8 +24,10 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('MadaTaobao API')
     .setDescription(`Bilingual REST API. Locale selection order: X-Locale, authenticated user preference, Accept-Language, then French.\n\nFrench error example: {"success":false,"code":"AUTH_INVALID_CREDENTIALS","message":"Identifiants incorrects.","locale":"fr"}\n\nMalagasy error example (send X-Locale: mg): {"success":false,"code":"AUTH_INVALID_CREDENTIALS","message":"Tsy marina ny mombamomba ny fidirana.","locale":"mg"}`)
     .setVersion('1.0').addBearerAuth().build());
-  SwaggerModule.setup('docs', app, document);
+  if (process.env.NODE_ENV !== 'production') {
+    SwaggerModule.setup('docs', app, document);
+  }
   app.enableShutdownHooks();
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 3000, '127.0.0.1');
 }
 await bootstrap();

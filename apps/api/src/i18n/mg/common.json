@@ -9,5 +9,7 @@
   "healthOk": "Miasa ny tolotra.",
   "rateLimited": "Be loatra ny fangatahana. Andramo indray afaka kelikely.",
   "exchangeRateRetrieved": "Voaray ny tahan’ny fifanakalozana.",
-  "exchangeRateUpdated": "Nohavaozina ny tahan’ny fifanakalozana."
+  "exchangeRateUpdated": "Nohavaozina ny tahan’ny fifanakalozana.",
+  "paymentSettingsRetrieved": "Voaray ny paramètre fandoavana.",
+  "paymentSettingsUpdated": "Nohavaozina ny paramètre fandoavana."
 }

@@ -6,6 +6,8 @@ const fr = computed(() => locale.value === 'fr');
 const identifier = ref('');
 const password = ref('');
 const busy = ref(false);
+const orderReturn = ref('/');
+onMounted(() => { const n = sessionStorage.getItem('mada-after-login'); if (n && n.startsWith('/')) orderReturn.value = n; });
 const error = ref('');
 
 useHead(() => ({ title: fr.value ? 'Connexion · MadaTaobao' : 'Fidirana · MadaTaobao' }));
@@ -21,7 +23,9 @@ async function submit() {
   try {
     await auth.login(identifier.value, password.value, locale.value);
     password.value = '';
-    await navigateTo('/');
+    const next = sessionStorage.getItem('mada-after-login');
+    sessionStorage.removeItem('mada-after-login');
+    await navigateTo(next && next.startsWith('/') ? next : '/');
   } catch {
     error.value = fr.value ? 'Identifiants incorrects ou compte non activé.' : 'Tsy marina ny mombamomba na tsy mbola mavitrika ny kaonty.';
   } finally { busy.value = false; }
@@ -60,8 +64,8 @@ onMounted(() => {
         <template v-else>
           <h1>{{ fr ? 'Se connecter' : 'Hiditra' }}</h1>
           <p class="signin-lead">{{ fr ? 'Suivez vos commandes et retrouvez vos produits sur tous vos appareils.' : 'Araho ny kaomandinao ary hitady ny vokatrao amin’ny fitaovana rehetra.' }}</p>
-          <GoogleSignInButton :locale="locale" return-to="/" />
-          <FacebookSignInButton :locale="locale" return-to="/" />
+          <GoogleSignInButton :locale="locale" :return-to="orderReturn" />
+          <FacebookSignInButton v-if="false" :locale="locale" :return-to="orderReturn" />
           <p class="signin-or"><span>{{ fr ? 'ou' : 'na' }}</span></p>
           <form @submit.prevent="submit">
             <label><span>{{ fr ? 'E-mail ou téléphone' : 'Mailaka na telefaonina' }}</span><input v-model="identifier" type="text" autocomplete="username" required maxlength="320"></label>

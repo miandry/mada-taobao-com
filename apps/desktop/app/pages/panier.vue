@@ -22,10 +22,22 @@ function setQuantity(key: string, value: unknown, min = 1) {
   const quantity = Math.trunc(Number(value));
   cart.setQuantity(key, Number.isFinite(quantity) ? Math.max(min, quantity) : min);
 }
+const selected = ref<string[]>([]);
+const selLines = computed(() => cart.lines.value.filter((l) => selected.value.includes(l.key)));
+const selCents = computed(() => selLines.value.reduce((t, l) => t + cart.lineTotalCents(l), 0));
+const allSelected = computed(() => cart.lines.value.length > 0 && selLines.value.length === cart.lines.value.length);
+function toggleAll() { selected.value = allSelected.value ? [] : cart.lines.value.map((l) => l.key); }
+function toggle(key: string) { selected.value = selected.value.includes(key) ? selected.value.filter((k) => k !== key) : [...selected.value, key]; }
+function startOrder() {
+  if (!selLines.value.length) return;
+  sessionStorage.setItem('mada-order-keys', JSON.stringify(selected.value));
+  navigateTo('/commande');
+}
 function hideBrokenImage(event: Event) { (event.target as HTMLImageElement).style.display = 'none'; }
 
 onMounted(() => {
   cart.load();
+  selected.value = cart.lines.value.map((l) => l.key);
   const saved = localStorage.getItem('mada-locale');
   if (saved === 'fr' || saved === 'mg') setLocale(saved);
 });
@@ -63,7 +75,9 @@ onMounted(() => {
 
       <div v-else class="cart-layout">
         <section class="cart-lines" :aria-label="fr ? 'Articles du panier' : 'Entana ao anaty harona'">
+          <label class="cart-select-all"><input type="checkbox" :checked="allSelected" @change="toggleAll"> {{ fr ? 'Tout sélectionner' : 'Fidio daholo' }} ({{ selLines.length }}/{{ cart.lines.value.length }})</label>
           <article v-for="line in cart.lines.value" :key="line.key" class="cart-item">
+            <input class="cart-check" type="checkbox" :checked="selected.includes(line.key)" :aria-label="fr ? 'Sélectionner' : 'Fidio'" @change="toggle(line.key)">
             <div class="cart-item-image"><span aria-hidden="true">📦</span><img v-if="line.image" :src="line.image" :alt="line.title" loading="lazy" @error="hideBrokenImage"></div>
             <div class="cart-item-info">
               <p class="cart-item-platform">{{ line.platform === '1688' ? '1688' : 'Taobao' }}</p>
@@ -89,7 +103,8 @@ onMounted(() => {
           <div class="cart-summary-row"><span>{{ fr ? 'Sous-total' : 'Totaliny' }}</span><strong>¥{{ cny(cart.subtotalCents.value) }}</strong></div>
           <div v-if="mga(cart.subtotalCents.value)" class="cart-summary-row"><span>{{ fr ? 'Estimation en Ariary' : 'Tombana amin’ny Ariary' }}</span><strong>≈ {{ mga(cart.subtotalCents.value) }} Ar</strong></div>
           <p class="cart-summary-note">ⓘ {{ fr ? 'Prix indicatifs, vérifiés avant commande. Frais de service et livraison non inclus.' : 'Vidiny tombana ihany, hojerena alohan’ny kaomandy. Tsy tafiditra ny saran’ny serivisy sy ny fandefasana.' }}</p>
-          <button type="button" class="button button-primary cart-order" disabled>{{ fr ? 'Commander' : 'Hanafatra' }} <small>· {{ fr ? 'bientôt' : 'tsy ho ela' }}</small></button>
+          <div class="cart-summary-row"><span>{{ fr ? 'Sélection' : 'Voafidy' }}</span><strong>¥{{ cny(selCents) }}</strong></div>
+          <button type="button" class="button button-primary cart-order" :disabled="!selLines.length" @click="startOrder">{{ fr ? 'Commander' : 'Hanafatra' }} ({{ selLines.length }})</button>
           <p class="cart-device">{{ fr ? 'Panier enregistré dans ce navigateur uniquement.' : 'Voatahiry amin’ity navigateur ity ihany ny harona.' }}</p>
         </aside>
       </div>

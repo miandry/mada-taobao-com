@@ -5,9 +5,9 @@ export default defineNuxtPlugin(() => {
   if (meta) meta.setAttribute('content', content)
 
   const root = document.documentElement
-  root.style.overflowX = 'hidden'
+  root.style.overflowX = 'clip'
   root.style.touchAction = 'pan-y'
-  document.body.style.overflowX = 'hidden'
+  document.body.style.overflowX = 'clip'
   document.body.style.touchAction = 'pan-y'
   document.body.style.maxWidth = '100vw'
 

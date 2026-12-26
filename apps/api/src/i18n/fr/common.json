@@ -9,5 +9,7 @@
   "healthOk": "Le service est disponible.",
   "rateLimited": "Trop de requêtes. Veuillez réessayer plus tard.",
   "exchangeRateRetrieved": "Taux de change récupéré.",
-  "exchangeRateUpdated": "Taux de change mis à jour."
+  "exchangeRateUpdated": "Taux de change mis à jour.",
+  "paymentSettingsRetrieved": "Paramètres de paiement récupérés.",
+  "paymentSettingsUpdated": "Paramètres de paiement mis à jour."
 }
