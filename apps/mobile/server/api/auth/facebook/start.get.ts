@@ -4,6 +4,7 @@ const CLIENT = 'mobile';
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event);
+  if (config.public.facebookLogin !== true) return sendRedirect(event, '/auth/facebook#error=not_configured', 302);
   try {
     const response = await $fetch.raw(`${config.apiBaseUrl}/auth/facebook/start`, {
       query: { client: CLIENT }, redirect: 'manual', retry: 0, timeout: 8000, ignoreResponseError: true,

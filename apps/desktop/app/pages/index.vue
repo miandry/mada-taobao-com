@@ -724,7 +724,7 @@ useSeoMeta({
           <li v-for="service in copy.footerServices.split(' · ')" :key="service"><span aria-hidden="true">✓</span>{{ service }}</li>
         </ul>
       </div>
-      <div class="page-width footer-bottom"><small>© {{ new Date().getFullYear() }} MadaTaobao</small><small>Taobao · 1688 → Madagascar</small></div>
+      <div class="page-width footer-bottom"><small>© {{ new Date().getFullYear() }} MadaTaobao · <NuxtLink class="footer-legal" to="/suppression-donnees">{{ locale === 'mg' ? 'Famafana ny angona' : 'Supprimer vos données' }}</NuxtLink></small><small>Taobao · 1688 → Madagascar</small></div>
     </footer>
   </div>
 </template>

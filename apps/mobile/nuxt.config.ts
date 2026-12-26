@@ -6,6 +6,8 @@ export default defineNuxtConfig({
     apiBaseUrl: process.env.NUXT_API_BASE_URL ?? 'http://localhost:3000/api/v1',
     hioBuyApiKey: process.env.HIOBUY_API_KEY ?? '',
     hioBuyApiBaseUrl: 'https://api.hiobuy.com',
+    // Facebook sign-in is hidden until the Meta app is live: set NUXT_PUBLIC_FACEBOOK_LOGIN=true to show it.
+    public: { facebookLogin: process.env.NUXT_PUBLIC_FACEBOOK_LOGIN === 'true' },
     captureSecret: process.env.NUXT_CAPTURE_SECRET ?? '',
   },
   app: {
